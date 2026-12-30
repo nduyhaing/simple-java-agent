@@ -67,20 +67,63 @@ async function showAgents() {
     { name: 'temperature', label: 'Temperature (0 to 2)', type: 'number', min: 0, max: 2, step: '0.1', hint: "Empty for the model's default." },
     { name: 'maxTokens', label: 'Longest answer in tokens', type: 'number', min: 1, hint: "Empty for the model's default." },
     { name: 'tools', label: 'Tools', type: 'checks', options: Object.entries(tools).map(([name, text]) => [name, `${name}: ${text}`]) },
-    { name: 'mcpServers', label: 'MCP servers', type: 'checks', options: servers.map(server => [server.id, server.name]) },
+    { name: 'mcpServers', label: 'MCP servers', type: 'checks', hint: 'With all their tools, until you choose some under MCP tools.', options: servers.map(server => [server.id, server.name]) },
   ];
-  const edit = agent => showForm(agent.id ? 'Change agent' : 'Add agent', fields, agent,
-    values => save('/api/admin/agents', agent.id, { ...values, description: values.description ?? '' }, showAgents));
+  const chosen = (agent, serverId) => agent.mcpServers.find(choice => choice.serverId === serverId);
+  const edit = agent => showForm(agent.id ? 'Change agent' : 'Add agent', fields,
+    { ...agent, mcpServers: agent.mcpServers.map(choice => choice.serverId) },
+    values => save('/api/admin/agents', agent.id, {
+      ...values, description: values.description ?? '',
+      mcpServers: values.mcpServers.map(serverId => chosen(agent, serverId) ?? { serverId, tools: null }),
+    }, showAgents));
+  const describe = (agent, server) => {
+    const only = chosen(agent, server.id).tools;
+    return only ? `${server.name} (${only.length} chosen)` : server.name;
+  };
 
   page('Agents', 'Add agent', () => edit({ active: true, tools: [], mcpServers: [] }),
     table(['Name', 'Model', 'Tools', 'Status', ''], agents.map(agent => [
       agent.name,
       agent.model ?? 'Default',
-      [...agent.tools, ...servers.filter(server => agent.mcpServers.includes(server.id)).map(server => server.name)].join(', '),
+      [...agent.tools, ...servers.filter(server => chosen(agent, server.id)).map(server => describe(agent, server))].join(', '),
       agent.active ? 'Active' : 'Off',
       [button('Change', () => edit(agent)), button('Documents', () => showDocuments(agent)),
+        ...(agent.mcpServers.length ? [button('MCP tools', () => chooseMcpTools(agent, servers))] : []),
         removeButton(agent.name, `/api/admin/agents/${agent.id}`, showAgents)],
     ])));
+}
+
+/** Lets an administrator limit an agent to some tools of its MCP servers. */
+async function chooseMcpTools(agent, servers) {
+  const choices = await Promise.all(agent.mcpServers.map(async ({ serverId, tools }) => {
+    const { name } = servers.find(server => server.id === serverId);
+    try {
+      const offered = await api('GET', `/api/admin/mcp-servers/${serverId}/tools`);
+      const gone = (tools ?? []).filter(tool => !offered.some(offer => offer.name === tool));
+      return {
+        serverId, tools, label: name,
+        options: [...offered.map(tool => [tool.name, `${tool.name}: ${tool.description ?? ''}`]),
+          ...gone.map(tool => [tool, `${tool} (no longer offered)`])],
+      };
+    } catch {
+      return { serverId, tools, label: `${name} (cannot connect)`, options: (tools ?? []).map(tool => [tool, tool]) };
+    }
+  }));
+  const fields = choices.flatMap(({ serverId, label, options }) => [
+    { name: `all-${serverId}`, label: `All tools of ${label}, also future ones`, type: 'checkbox' },
+    { name: `only-${serverId}`, label: 'Otherwise only these', type: 'checks', options },
+  ]);
+  const values = Object.fromEntries(choices.flatMap(({ serverId, tools }) =>
+    [[`all-${serverId}`, !tools], [`only-${serverId}`, tools ?? []]]));
+  showForm(`MCP tools of ${agent.name}`, fields, values, result => {
+    const mcpServers = choices.map(({ serverId, label }) => {
+      if (result[`all-${serverId}`]) return { serverId, tools: null };
+      const tools = result[`only-${serverId}`];
+      if (!tools.length) throw new Error(`Choose a tool of ${label}, or remove the server from the agent.`);
+      return { serverId, tools };
+    });
+    return save('/api/admin/agents', agent.id, { ...agent, mcpServers }, showAgents);
+  });
 }
 
 async function showDocuments(agent) {
@@ -242,11 +285,13 @@ async function showMcpServers() {
   const result = element('div');
   const edit = server => showForm(server.id ? 'Change MCP server' : 'Add MCP server', [
     { name: 'name', label: 'Name', required: true, maxLength: 100 },
-    { name: 'url', label: 'Address (Streamable HTTP)', type: 'url', required: true, hint: 'For example https://example.com/mcp' },
+    { name: 'transport', label: 'Connection', type: 'select', options: [['STREAMABLE_HTTP', 'Streamable HTTP'], ['SSE', 'SSE (older servers)']] },
+    { name: 'url', label: 'Address', type: 'url', required: true, hint: 'For example https://example.com/mcp, or https://example.com/sse for SSE' },
     {
-      name: 'token', label: 'Access token', type: 'password', autocomplete: 'off',
-      hint: server.hasToken ? 'Empty keeps the current token, unless you change the address.' : 'Optional. Sent as a bearer token.',
+      name: 'token', label: 'Access token or API key', type: 'password', autocomplete: 'off',
+      hint: server.hasToken ? 'Empty keeps the current token, unless you change the address.' : 'Optional.',
     },
+    { name: 'header', label: 'Header for the token', maxLength: 100, hint: 'For example X-API-Key. Empty sends a bearer token, which most servers expect.' },
   ], server, values => save('/api/admin/mcp-servers', server.id, values, showMcpServers));
   const test = async server => {
     result.replaceChildren(element('p', { textContent: `Connecting to ${server.name}…` }));
@@ -273,19 +318,21 @@ async function showAccounts() {
   const accounts = await api('GET', '/api/admin/accounts');
   const edit = account => showForm(account.id ? 'Change account' : 'Add account', [
     { name: 'name', label: 'Name', required: true, maxLength: 100 },
+    { name: 'email', label: 'Email', type: 'email', maxLength: 254, hint: 'Optional. Only administrators see it; the app sends no mail.' },
     {
       name: 'password', label: 'Password', type: 'password', minLength: 8, maxLength: 72, autocomplete: 'new-password',
       required: !account.id, hint: account.id ? 'Empty keeps the current password.' : 'At least 8 characters.',
     },
     { name: 'role', label: 'Role', type: 'select', options: [['USER', 'User'], ['ADMIN', 'Administrator']] },
     { name: 'dailyTokenLimit', label: 'Tokens per day', type: 'number', min: 1, hint: 'Empty for no limit.' },
+    { name: 'active', label: 'This person can sign in', type: 'checkbox' },
   ], account, values => save('/api/admin/accounts', account.id, values, showAccounts));
 
-  page('Accounts', 'Add account', () => edit({}), element('div', {},
+  page('Accounts', 'Add account', () => edit({ active: true }), element('div', {},
     element('p', { textContent: 'Changing an account signs the person out.' }),
-    table(['Name', 'Role', 'Tokens per day', ''], accounts.map(account => [
-      account.name, account.role === 'ADMIN' ? 'Administrator' : 'User',
-      account.dailyTokenLimit?.toLocaleString() ?? 'No limit',
+    table(['Name', 'Email', 'Role', 'Tokens per day', 'Status', ''], accounts.map(account => [
+      account.name, account.email ?? '', account.role === 'ADMIN' ? 'Administrator' : 'User',
+      account.dailyTokenLimit?.toLocaleString() ?? 'No limit', account.active ? 'Active' : 'Off',
       [button('Change', () => edit(account)),
         removeButton(account.name, `/api/admin/accounts/${account.id}`, showAccounts)],
     ]))));

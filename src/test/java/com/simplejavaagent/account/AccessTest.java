@@ -35,8 +35,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @Import(SecurityConfig.class)
 class AccessTest {
 
-    private final Account admin = new Account(UUID.randomUUID(), "admin", "hash", Role.ADMIN, null);
-    private final Account person = new Account(UUID.randomUUID(), "person", "hash", Role.USER, null);
+    private final Account admin = new Account(UUID.randomUUID(), "admin", null, "hash", Role.ADMIN, null, true);
+    private final Account person = new Account(UUID.randomUUID(), "person", null, "hash", Role.USER, null, true);
 
     @Autowired
     private MockMvc mvc;
@@ -77,13 +77,24 @@ class AccessTest {
 
     @Test
     void signsInWithTheRightPasswordOnly() throws Exception {
-        Account account = new Account(person.id(), "person", passwords.encode("right password"), Role.USER, null);
-        given(accounts.findByName("person")).willReturn(Optional.of(account));
+        given(accounts.findByName("person")).willReturn(Optional.of(withPassword(true)));
 
         mvc.perform(post("/api/login").param("username", "person").param("password", "wrong password").with(csrf()))
                 .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/login").param("username", "person").param("password", "right password").with(csrf()))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void nobodySignsInToAnAccountThatIsOff() throws Exception {
+        given(accounts.findByName("person")).willReturn(Optional.of(withPassword(false)));
+
+        mvc.perform(post("/api/login").param("username", "person").param("password", "right password").with(csrf()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private Account withPassword(boolean active) {
+        return new Account(person.id(), "person", null, passwords.encode("right password"), Role.USER, null, active);
     }
 
     @Test
@@ -106,7 +117,11 @@ class AccessTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(put("/api/admin/accounts/{id}", admin.id()).with(user(admin)).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"name": "admin", "role": "USER"}"""))
+                                {"name": "admin", "role": "USER", "active": true}"""))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/admin/accounts/{id}", admin.id()).with(user(admin)).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"name": "admin", "role": "ADMIN", "active": false}"""))
                 .andExpect(status().isBadRequest());
         verify(accounts, never()).delete(any());
         verify(accounts, never()).update(any());

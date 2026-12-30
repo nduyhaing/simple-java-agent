@@ -14,7 +14,7 @@ or with OpenAI, Azure OpenAI and compatible services.
 - **Knowledge** from PDF, Office, HTML and text files, web pages and typed text, found by meaning.
 - **Chat** with streamed answers, pictures, history, reactions and share links that expire.
 - **Long chats**: older messages are summed up, so the agent still remembers them. New chats get a title by themselves.
-- **Accounts** with an administrator and a user role, private chats and daily token limits.
+- **Accounts** with an administrator and a user role, private chats and daily token limits; they can be turned off.
 - **Administration** of agents, models, MCP servers, accounts and token usage.
 
 ## Getting started
@@ -62,6 +62,12 @@ The second service, in `mcp-server`, is an MCP server with tools for the web:
 
 It is already listed under **Admin > MCP** as "Web tools". To use it, change an agent and tick it under **MCP servers**.
 Web pages can try to mislead a model, so give these tools only to agents that need them.
+
+### Other MCP servers
+
+Add them under **Admin > MCP**. The app connects over Streamable HTTP or the older SSE, and signs in with a bearer
+token or with an API key in a header that you name. After you tick a server for an agent, **MCP tools** next to that
+agent lets you allow only some of its tools. If two servers have a tool with the same name, the agent gets only one.
 
 ## Architecture
 

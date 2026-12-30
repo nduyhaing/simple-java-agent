@@ -42,28 +42,30 @@ public class AccountRepository {
         if (!isEmpty()) {
             return false;
         }
-        create(name, passwordHash, Role.ADMIN, null);
+        create(new Account(UUID.randomUUID(), name, null, passwordHash, Role.ADMIN, null, true));
         return true;
     }
 
-    public Account create(String name, String passwordHash, Role role, Long dailyTokenLimit) {
-        return jdbc.sql("""
-                INSERT INTO account (id, name, password_hash, role, daily_token_limit)
-                VALUES (:id, :name, :passwordHash, :role, :dailyTokenLimit) RETURNING *
-                """)
-                .param("id", UUID.randomUUID()).param("name", name).param("passwordHash", passwordHash)
-                .param("role", role.name()).param("dailyTokenLimit", dailyTokenLimit)
-                .query(Account.class).single();
+    public void create(Account account) {
+        write("""
+                INSERT INTO account (id, name, email, password_hash, role, daily_token_limit, active)
+                VALUES (:id, :name, :email, :passwordHash, :role, :dailyTokenLimit, :active)
+                """, account);
     }
 
     public void update(Account account) {
-        jdbc.sql("""
-                UPDATE account SET name = :name, password_hash = :passwordHash, role = :role,
-                    daily_token_limit = :dailyTokenLimit
+        write("""
+                UPDATE account SET name = :name, email = :email, password_hash = :passwordHash, role = :role,
+                    daily_token_limit = :dailyTokenLimit, active = :active
                 WHERE id = :id
-                """)
-                .param("id", account.id()).param("name", account.name()).param("passwordHash", account.passwordHash())
-                .param("role", account.role().name()).param("dailyTokenLimit", account.dailyTokenLimit())
+                """, account);
+    }
+
+    private void write(String sql, Account account) {
+        jdbc.sql(sql)
+                .param("id", account.id()).param("name", account.name()).param("email", account.email())
+                .param("passwordHash", account.passwordHash()).param("role", account.role().name())
+                .param("dailyTokenLimit", account.dailyTokenLimit()).param("active", account.active())
                 .update();
     }
 

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.simplejavaagent.agent.Agent.McpChoice;
 import com.simplejavaagent.knowledge.KnowledgeService;
 import com.simplejavaagent.tools.ToolRegistry;
 import com.simplejavaagent.web.NotFoundException;
@@ -43,15 +44,18 @@ class AgentController {
             @DecimalMin("0") @DecimalMax("2") Double temperature,
             @Positive Integer maxTokens,
             @NotNull List<@NotBlank String> tools,
-            @NotNull List<@NotNull UUID> mcpServers) {
+            @NotNull List<@NotNull @Valid McpChoice> mcpServers) {
 
         Agent toAgent(UUID id) {
             String chosenModel = model == null || model.isBlank() ? null : model.strip();
             if (providerId != null && chosenModel == null) {
                 throw new IllegalArgumentException("Enter a model of the chosen provider");
             }
+            if (mcpServers.stream().map(McpChoice::serverId).distinct().count() < mcpServers.size()) {
+                throw new IllegalArgumentException("An MCP server can be chosen only once");
+            }
             return new Agent(id, name.strip(), description.strip(), instructions.strip(), active, providerId,
-                    chosenModel, temperature, maxTokens, tools, mcpServers.stream().distinct().toList());
+                    chosenModel, temperature, maxTokens, tools, mcpServers);
         }
     }
 

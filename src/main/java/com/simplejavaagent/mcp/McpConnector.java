@@ -6,7 +6,10 @@ import java.util.List;
 
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
+import io.modelcontextprotocol.client.transport.HttpClientSseClientTransport;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
+import io.modelcontextprotocol.client.transport.customizer.McpSyncHttpClientRequestCustomizer;
+import io.modelcontextprotocol.spec.McpClientTransport;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Component;
@@ -28,19 +31,7 @@ public class McpConnector {
     }
 
     public Connection open(McpServer server) {
-        URI url = URI.create(server.url());
-        String endpoint = url.getRawPath().isEmpty() ? "/mcp" : url.getRawPath();
-        if (url.getRawQuery() != null) {
-            endpoint += "?" + url.getRawQuery();
-        }
-        var transport = HttpClientStreamableHttpTransport.builder(url.getScheme() + "://" + url.getRawAuthority())
-                .endpoint(endpoint)
-                .connectTimeout(CONNECT_TIMEOUT);
-        if (server.token() != null) {
-            transport.httpRequestCustomizer((request, method, uri, body, context) ->
-                    request.setHeader("Authorization", "Bearer " + server.token()));
-        }
-        McpSyncClient client = McpClient.sync(transport.build())
+        McpSyncClient client = McpClient.sync(transport(server))
                 .initializationTimeout(CONNECT_TIMEOUT.multipliedBy(2))
                 .requestTimeout(REQUEST_TIMEOUT)
                 .build();
@@ -51,5 +42,28 @@ public class McpConnector {
             client.close();
             throw e;
         }
+    }
+
+    private static McpClientTransport transport(McpServer server) {
+        URI url = URI.create(server.url());
+        String site = url.getScheme() + "://" + url.getRawAuthority();
+        McpSyncHttpClientRequestCustomizer signIn = (request, method, uri, body, context) -> {
+            if (server.token() != null && server.header() != null) {
+                request.setHeader(server.header(), server.token());
+            } else if (server.token() != null) {
+                request.setHeader("Authorization", "Bearer " + server.token());
+            }
+        };
+        return switch (server.transport()) {
+            case STREAMABLE_HTTP -> HttpClientStreamableHttpTransport.builder(site).endpoint(endpoint(url, "/mcp"))
+                    .connectTimeout(CONNECT_TIMEOUT).httpRequestCustomizer(signIn).build();
+            case SSE -> HttpClientSseClientTransport.builder(site).sseEndpoint(endpoint(url, "/sse"))
+                    .connectTimeout(CONNECT_TIMEOUT).httpRequestCustomizer(signIn).build();
+        };
+    }
+
+    private static String endpoint(URI url, String usual) {
+        String path = url.getRawPath().isEmpty() ? usual : url.getRawPath();
+        return url.getRawQuery() == null ? path : path + "?" + url.getRawQuery();
     }
 }

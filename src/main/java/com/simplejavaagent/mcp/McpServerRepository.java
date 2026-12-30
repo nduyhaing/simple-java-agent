@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.simplejavaagent.account.SecretBox;
+import com.simplejavaagent.mcp.McpServer.Transport;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -39,10 +40,13 @@ public class McpServerRepository {
     /** Creates the server, or updates the one with the same id. */
     void save(McpServer server) {
         jdbc.sql("""
-                INSERT INTO mcp_server (id, name, url, token) VALUES (:id, :name, :url, :token)
-                ON CONFLICT (id) DO UPDATE SET name = excluded.name, url = excluded.url, token = excluded.token
+                INSERT INTO mcp_server (id, name, transport, url, header, token)
+                VALUES (:id, :name, :transport, :url, :header, :token)
+                ON CONFLICT (id) DO UPDATE SET name = excluded.name, transport = excluded.transport,
+                    url = excluded.url, header = excluded.header, token = excluded.token
                 """)
                 .param("id", server.id()).param("name", server.name()).param("url", server.url())
+                .param("transport", server.transport().name()).param("header", server.header())
                 .param("token", secrets.encrypt(server.token()))
                 .update();
     }
@@ -52,7 +56,8 @@ public class McpServerRepository {
     }
 
     private McpServer map(ResultSet row, int index) throws SQLException {
-        return new McpServer(row.getObject("id", UUID.class), row.getString("name"), row.getString("url"),
+        return new McpServer(row.getObject("id", UUID.class), row.getString("name"),
+                Transport.valueOf(row.getString("transport")), row.getString("url"), row.getString("header"),
                 secrets.decrypt(row.getString("token")));
     }
 }

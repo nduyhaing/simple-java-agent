@@ -47,7 +47,7 @@ class ConversationKeeperTest {
     /** Sums up when there are more than 6 messages or 1000 characters, and keeps 3 or 4. */
     private final ConversationKeeper keeper = new ConversationKeeper(conversations, models, usage, 6, 1000, 3);
 
-    private final Account account = new Account(UUID.randomUUID(), "person", "", Account.Role.USER, null);
+    private final Account account = new Account(UUID.randomUUID(), "person", null, "", Account.Role.USER, null, true);
     private final Agent agent = new Agent(UUID.randomUUID(), "Helper", "", "Be kind.", true, null, null, null, null,
             List.of(), List.of());
     private final Conversation conversation =

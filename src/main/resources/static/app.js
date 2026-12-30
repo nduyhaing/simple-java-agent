@@ -36,7 +36,7 @@ form.onsubmit = async event => {
     }
     await request('POST', '/api/login', { form: new URLSearchParams({ username: name.trim(), password }) });
   } catch (problem) {
-    error.textContent = problem.status === 401 ? 'The name or password is wrong' : problem.message;
+    error.textContent = problem.status === 401 ? 'The name or password is wrong, or the account is turned off' : problem.message;
     return;
   }
   form.reset();

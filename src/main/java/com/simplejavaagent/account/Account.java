@@ -11,10 +11,12 @@ import org.springframework.security.core.userdetails.UserDetails;
 /**
  * Someone who can sign in.
  *
+ * @param email           for administrators to get in touch, or null
  * @param dailyTokenLimit most tokens the person may use per day, or null for no limit
+ * @param active          whether the person may sign in
  */
-public record Account(UUID id, String name, String passwordHash, Role role, Long dailyTokenLimit)
-        implements UserDetails {
+public record Account(UUID id, String name, String email, String passwordHash, Role role, Long dailyTokenLimit,
+        boolean active) implements UserDetails {
 
     public enum Role { ADMIN, USER }
 
@@ -31,6 +33,11 @@ public record Account(UUID id, String name, String passwordHash, Role role, Long
     @Override
     public String getPassword() {
         return passwordHash;
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return active;
     }
 
     /** Equal by id, so that all sessions of an account are found even after it was changed. */

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.simplejavaagent.mcp.McpConnector.Connection;
+import com.simplejavaagent.mcp.McpServer.Transport;
 import com.simplejavaagent.web.NotFoundException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -31,18 +32,25 @@ class McpServerController {
     private static final Logger log = LoggerFactory.getLogger(McpServerController.class);
 
     /** What the browser gets: never the token, only whether there is one. */
-    record McpServerView(UUID id, String name, String url, boolean hasToken) {
+    record McpServerView(UUID id, String name, Transport transport, String url, String header, boolean hasToken) {
 
         static McpServerView of(McpServer server) {
-            return new McpServerView(server.id(), server.name(), server.url(), server.token() != null);
+            return new McpServerView(server.id(), server.name(), server.transport(), server.url(), server.header(),
+                    server.token() != null);
         }
     }
 
     /** @param token may be left out when changing a server at the same address, which keeps the current one */
     record McpServerRequest(
             @NotBlank @Size(max = 100) String name,
+            @NotNull Transport transport,
             @NotNull @Size(max = 500) @Pattern(regexp = "https?://\\S+", message = "must be a web address") String url,
-            @Size(max = 4000) String token) {
+            @Size(max = 100) @Pattern(regexp = HEADER, message = "is not a header that can carry a token") String header,
+            @Size(max = 4000) @Pattern(regexp = "[ -~]*", message = "has unusual characters") String token) {
+
+        /** Leaves out headers that belong to the connection itself. */
+        private static final String HEADER =
+                "(?i)(?!(host|connection|content-length|content-type|accept|expect|upgrade)$)[a-z0-9_-]*";
     }
 
     record ToolView(String name, String description) {
@@ -102,7 +110,8 @@ class McpServerController {
 
     private McpServerView save(UUID id, McpServerRequest request, String currentToken) {
         String token = request.token() == null || request.token().isBlank() ? currentToken : request.token().strip();
-        McpServer server = new McpServer(id, request.name().strip(), request.url(), token);
+        McpServer server = new McpServer(id, request.name().strip(), request.transport(), request.url(),
+                request.header() == null || request.header().isBlank() ? null : request.header(), token);
         servers.save(server);
         return McpServerView.of(server);
     }

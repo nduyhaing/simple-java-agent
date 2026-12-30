@@ -6,6 +6,7 @@ import java.util.UUID;
 import com.simplejavaagent.account.Account.Role;
 import com.simplejavaagent.web.NotFoundException;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -30,10 +31,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api")
 class AccountController {
 
-    record AccountView(UUID id, String name, Role role, Long dailyTokenLimit) {
+    record AccountView(UUID id, String name, String email, Role role, Long dailyTokenLimit, boolean active) {
 
         static AccountView of(Account account) {
-            return new AccountView(account.id(), account.name(), account.role(), account.dailyTokenLimit());
+            return new AccountView(account.id(), account.name(), account.email(), account.role(),
+                    account.dailyTokenLimit(), account.active());
         }
     }
 
@@ -46,9 +48,16 @@ class AccountController {
     /** @param password may be left out when changing an account, which keeps the current one */
     record AccountRequest(
             @NotBlank @Size(max = 100) String name,
+            @Email @Size(max = 254) String email,
             @Size(min = 8, max = 72) String password,
             @NotNull Role role,
-            @Positive Long dailyTokenLimit) {
+            @Positive Long dailyTokenLimit,
+            boolean active) {
+
+        Account toAccount(UUID id, String passwordHash) {
+            return new Account(id, name.strip(), email == null || email.isBlank() ? null : email, passwordHash, role,
+                    dailyTokenLimit, active);
+        }
     }
 
     private final AccountRepository accounts;
@@ -88,8 +97,9 @@ class AccountController {
         if (request.password() == null) {
             throw new IllegalArgumentException("A new account needs a password");
         }
-        return AccountView.of(accounts.create(request.name().strip(), passwords.encode(request.password()),
-                request.role(), request.dailyTokenLimit()));
+        Account account = request.toAccount(UUID.randomUUID(), passwords.encode(request.password()));
+        accounts.create(account);
+        return AccountView.of(account);
     }
 
     @PutMapping("/admin/accounts/{id}")
@@ -99,9 +109,11 @@ class AccountController {
         if (id.equals(me.id()) && request.role() != Role.ADMIN) {
             throw new IllegalArgumentException("You cannot take away your own administrator role");
         }
-        Account changed = new Account(id, request.name().strip(),
-                request.password() == null ? current.passwordHash() : passwords.encode(request.password()),
-                request.role(), request.dailyTokenLimit());
+        if (id.equals(me.id()) && !request.active()) {
+            throw new IllegalArgumentException("You cannot turn off your own account");
+        }
+        Account changed = request.toAccount(id,
+                request.password() == null ? current.passwordHash() : passwords.encode(request.password()));
         accounts.update(changed);
         signOut(changed); // Sessions hold a copy of the account, so the person signs in again to get the new one.
         return AccountView.of(changed);

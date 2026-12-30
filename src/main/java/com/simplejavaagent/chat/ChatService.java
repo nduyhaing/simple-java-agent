@@ -1,14 +1,19 @@
 package com.simplejavaagent.chat;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import com.simplejavaagent.account.Account;
 import com.simplejavaagent.agent.Agent;
+import com.simplejavaagent.agent.Agent.McpChoice;
 import com.simplejavaagent.agent.AgentRepository;
 import com.simplejavaagent.chat.ConversationRepository.Conversation;
 import com.simplejavaagent.chat.ConversationRepository.Memory;
@@ -123,27 +128,34 @@ class ChatService {
         }));
         messages.add(question(turn.question(), turn.pictures()));
 
-        List<ToolCallback> agentTools = new ArrayList<>(tools.find(agent.tools()));
+        Map<String, ToolCallback> agentTools = new LinkedHashMap<>();
+        tools.find(agent.tools()).forEach(tool -> agentTools.put(name(tool), tool));
         List<Connection> connections = new ArrayList<>();
         try {
             for (McpServer server : mcpServers.findByAgent(agent.id())) {
+                Optional<McpChoice> choice = agent.mcpServer(server.id());
+                if (choice.isEmpty()) {
+                    continue; // Added since the question arrived.
+                }
                 try {
                     Connection connection = mcp.open(server);
                     connections.add(connection);
-                    agentTools.addAll(connection.tools());
+                    // When two servers have a tool with the same name, the first one keeps it: models refuse doubles.
+                    connection.tools().stream().filter(tool -> choice.get().allows(name(tool)))
+                            .forEach(tool -> agentTools.putIfAbsent(name(tool), tool));
                 } catch (RuntimeException e) {
                     log.warn("Cannot connect to {}", server, e);
                     events.accept(new ChatEvent.Notice("The tools of " + server.name() + " are not available"));
                 }
             }
-            answerId = stream(turn, messages, agentTools, events);
+            answerId = stream(turn, messages, agentTools.values(), events);
         } finally {
             connections.forEach(Connection::close);
         }
         events.accept(new ChatEvent.Done(answerId));
     }
 
-    private Long stream(Turn turn, List<Message> messages, List<ToolCallback> agentTools, Consumer<ChatEvent> events) {
+    private Long stream(Turn turn, List<Message> messages, Collection<ToolCallback> agentTools, Consumer<ChatEvent> events) {
         AgentModel model = models.of(turn.agent());
         List<ToolCallback> reportingTools = agentTools.stream()
                 .<ToolCallback>map(tool -> new ReportingTool(tool, name -> events.accept(new ChatEvent.Tool(name))))
@@ -177,6 +189,10 @@ class ChatService {
             }
         }
         return answerId;
+    }
+
+    private static String name(ToolCallback tool) {
+        return tool.getToolDefinition().name();
     }
 
     private Agent requireActive(UUID agentId) {

@@ -16,6 +16,7 @@ import java.util.UUID;
 
 import com.simplejavaagent.account.Account;
 import com.simplejavaagent.agent.Agent;
+import com.simplejavaagent.agent.Agent.McpChoice;
 import com.simplejavaagent.agent.AgentRepository;
 import com.simplejavaagent.chat.ChatService.Turn;
 import com.simplejavaagent.chat.ConversationRepository.Conversation;
@@ -25,6 +26,7 @@ import com.simplejavaagent.chat.ConversationRepository.StoredMessage;
 import com.simplejavaagent.knowledge.KnowledgeService;
 import com.simplejavaagent.knowledge.KnowledgeService.Passage;
 import com.simplejavaagent.mcp.McpConnector;
+import com.simplejavaagent.mcp.McpConnector.Connection;
 import com.simplejavaagent.mcp.McpServer;
 import com.simplejavaagent.mcp.McpServerRepository;
 import com.simplejavaagent.model.ChatModels;
@@ -43,7 +45,11 @@ import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 
@@ -57,6 +63,11 @@ class ChatServiceTest {
         @Override
         public ChatResponse call(Prompt prompt) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public ChatOptions getOptions() {
+            return ToolCallingChatOptions.builder().build();
         }
 
         @Override
@@ -85,7 +96,7 @@ class ChatServiceTest {
     private final ChatService chat =
             new ChatService(agents, conversations, knowledge, tools, mcpServers, mcp, models, usage);
 
-    private final Account account = new Account(UUID.randomUUID(), "person", "", Account.Role.USER, 100L);
+    private final Account account = new Account(UUID.randomUUID(), "person", null, "", Account.Role.USER, 100L, true);
     private final Agent agent = new Agent(UUID.randomUUID(), "Helper", "", "Be kind.", true, null, null, null, null,
             List.of(), List.of());
     private final Conversation conversation =
@@ -132,13 +143,49 @@ class ChatServiceTest {
 
     @Test
     void answersWithoutAnMcpServerThatIsDown() {
-        McpServer server = new McpServer(UUID.randomUUID(), "Wiki", "http://localhost:1/mcp", null);
-        given(mcpServers.findByAgent(agent.id())).willReturn(List.of(server));
+        McpServer server = server("Wiki");
         given(mcp.open(server)).willThrow(new IllegalStateException("refused"));
 
-        chat.answer(turn, events::add);
+        chat.answer(turnWith(new McpChoice(server.id(), null)), events::add);
 
         assertThat(events).contains(new ChatEvent.Notice("The tools of Wiki are not available"), new ChatEvent.Done(7L));
+    }
+
+    @Test
+    void givesTheModelOnlyTheChosenTools() {
+        McpServer wiki = server("Wiki");
+        McpServer office = server("Office");
+        List<ToolCallback> wikiTools = List.of(tool("search"), tool("edit"));
+        List<ToolCallback> officeTools = List.of(tool("search"), tool("door_code"));
+        given(mcp.open(wiki)).willReturn(new Connection(mock(), wikiTools));
+        given(mcp.open(office)).willReturn(new Connection(mock(), officeTools));
+        given(mcpServers.findByAgent(any())).willReturn(List.of(wiki, office));
+
+        chat.answer(turnWith(new McpChoice(wiki.id(), List.of("search")), new McpChoice(office.id(), null)), events::add);
+
+        assertThat(((ToolCallingChatOptions) model.prompt.getOptions()).getToolCallbacks())
+                .extracting(tool -> tool.getToolDefinition().name()).containsExactly("search", "door_code");
+    }
+
+    private McpServer server(String name) {
+        McpServer server = new McpServer(UUID.randomUUID(), name, McpServer.Transport.SSE, "http://localhost:1/sse",
+                null, null);
+        given(mcpServers.findByAgent(any())).willReturn(List.of(server));
+        return server;
+    }
+
+    private Turn turnWith(McpChoice... servers) {
+        Agent changed = new Agent(agent.id(), "Helper", "", "Be kind.", true, null, null, null, null, List.of(),
+                List.of(servers));
+        given(models.of(changed)).willReturn(new AgentModel("Default", "fake", model));
+        return new Turn(account, changed, conversation, false, "Hi", List.of());
+    }
+
+    private static ToolCallback tool(String name) {
+        ToolCallback tool = mock();
+        given(tool.getToolDefinition()).willReturn(
+                ToolDefinition.builder().name(name).description(name).inputSchema("{}").build());
+        return tool;
     }
 
     @Test

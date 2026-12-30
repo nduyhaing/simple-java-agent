@@ -74,7 +74,8 @@ function createField(field, value) {
     return element('fieldset', {}, element('legend', { textContent: label }),
       ...options.map(([key, text]) => element('label', { className: 'check' },
         element('input', { type: 'checkbox', name, value: key, checked: value?.includes(key) }), text)),
-      options.length ? '' : element('small', { textContent: 'None yet' }));
+      options.length ? '' : element('small', { textContent: 'None yet' }),
+      hint && options.length ? element('small', { textContent: hint }) : '');
   }
   let input;
   if (type === 'select') {
