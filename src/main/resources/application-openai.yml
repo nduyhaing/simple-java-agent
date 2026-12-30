@@ -1,0 +1,20 @@
+spring:
+  ai:
+    model:
+      embedding: openai
+    openai:
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+      api-key: ${OPENAI_API_KEY}
+      embedding:
+        model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    vectorstore:
+      pgvector:
+        table-name: passage_openai
+        dimensions: ${OPENAI_EMBEDDING_DIMENSIONS:1536}
+
+app:
+  default-model:
+    kind: openai
+    base-url: ${spring.ai.openai.base-url}
+    api-key: ${spring.ai.openai.api-key}
+    model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}

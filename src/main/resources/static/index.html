@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simple Java Agent</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main id="sign-in" class="card" hidden>
+    <h1>Simple Java Agent</h1>
+    <p id="sign-in-hint"></p>
+    <form id="sign-in-form">
+      <label>Name <input name="name" autocomplete="username" maxlength="100" required></label>
+      <label>Password <input name="password" type="password" minlength="8" maxlength="72" required></label>
+      <button class="primary"></button>
+      <p id="sign-in-error" class="error" role="alert"></p>
+    </form>
+  </main>
+
+  <div id="app" hidden>
+    <aside>
+      <button id="new-chat" class="primary">New chat</button>
+      <nav id="conversations" aria-label="Conversations"></nav>
+      <footer>
+        <span id="account-name"></span>
+        <button id="open-admin" hidden>Admin</button>
+        <button id="sign-out">Sign out</button>
+      </footer>
+    </aside>
+
+    <main id="chat">
+      <header>
+        <select id="agent" aria-label="Agent"></select>
+        <strong id="chat-title"></strong>
+        <button id="rename" hidden>Rename</button>
+        <button id="share" hidden>Share</button>
+        <button id="delete" hidden>Delete</button>
+      </header>
+      <section id="messages" aria-live="polite"></section>
+      <form id="composer">
+        <textarea id="question" rows="2" maxlength="20000" placeholder="Ask something" aria-label="Question"></textarea>
+        <button id="send" class="primary">Send</button>
+      </form>
+    </main>
+
+    <main id="admin" hidden>
+      <header>
+        <div id="admin-tabs" role="tablist"></div>
+        <span class="space"></span>
+        <button id="close-admin">Back to chat</button>
+      </header>
+      <section id="admin-content"></section>
+    </main>
+  </div>
+</body>
+</html>

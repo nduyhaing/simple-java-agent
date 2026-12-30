@@ -1,0 +1,114 @@
+package com.simplejavaagent.account;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.simplejavaagent.account.Account.Role;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(AccountController.class)
+@Import(SecurityConfig.class)
+class AccessTest {
+
+    private final Account admin = new Account(UUID.randomUUID(), "admin", "hash", Role.ADMIN, null);
+    private final Account person = new Account(UUID.randomUUID(), "person", "hash", Role.USER, null);
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private PasswordEncoder passwords;
+
+    @MockitoBean
+    private AccountRepository accounts;
+
+    @Test
+    void strangersSeeOnlyWhetherSetupIsNeeded() throws Exception {
+        given(accounts.isEmpty()).willReturn(true);
+
+        mvc.perform(get("/api/session")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.setupNeeded").value(true))
+                .andExpect(jsonPath("$.account").isEmpty());
+        mvc.perform(get("/api/conversations")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/accounts")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void onlyAdministratorsReachTheAdminArea() throws Exception {
+        given(accounts.findAll()).willReturn(List.of(admin, person));
+
+        mvc.perform(get("/api/admin/accounts").with(user(person))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/accounts").with(user(admin))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(content().string(Matchers.not(Matchers.containsString("hash"))));
+    }
+
+    @Test
+    void changesNeedACsrfToken() throws Exception {
+        mvc.perform(delete("/api/admin/accounts/{id}", person.id()).with(user(admin)))
+                .andExpect(status().isForbidden());
+        verify(accounts, never()).delete(any());
+    }
+
+    @Test
+    void signsInWithTheRightPasswordOnly() throws Exception {
+        Account account = new Account(person.id(), "person", passwords.encode("right password"), Role.USER, null);
+        given(accounts.findByName("person")).willReturn(Optional.of(account));
+
+        mvc.perform(post("/api/login").param("username", "person").param("password", "wrong password").with(csrf()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/login").param("username", "person").param("password", "right password").with(csrf()))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void setupWorksOnlyOnce() throws Exception {
+        given(accounts.createFirst(eq("admin"), anyString())).willReturn(true, false);
+        String body = """
+                {"name": "admin", "password": "long enough"}""";
+
+        mvc.perform(post("/api/setup").contentType(MediaType.APPLICATION_JSON).content(body).with(csrf()))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/setup").contentType(MediaType.APPLICATION_JSON).content(body).with(csrf()))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void administratorsCannotLockThemselvesOut() throws Exception {
+        given(accounts.find(admin.id())).willReturn(Optional.of(admin));
+
+        mvc.perform(delete("/api/admin/accounts/{id}", admin.id()).with(user(admin)).with(csrf()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/admin/accounts/{id}", admin.id()).with(user(admin)).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"name": "admin", "role": "USER"}"""))
+                .andExpect(status().isBadRequest());
+        verify(accounts, never()).delete(any());
+        verify(accounts, never()).update(any());
+    }
+}

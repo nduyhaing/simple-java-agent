@@ -1,0 +1,22 @@
+spring:
+  ai:
+    model:
+      embedding: openai
+    openai:
+      base-url: ${AZURE_OPENAI_ENDPOINT}
+      api-key: ${AZURE_OPENAI_API_KEY}
+      microsoft-foundry: true
+      embedding:
+        deployment-name: ${AZURE_OPENAI_EMBEDDING_DEPLOYMENT}
+        model: ${AZURE_OPENAI_EMBEDDING_DEPLOYMENT}
+    vectorstore:
+      pgvector:
+        table-name: passage_azure
+        dimensions: ${AZURE_OPENAI_EMBEDDING_DIMENSIONS:1536}
+
+app:
+  default-model:
+    kind: azure_openai
+    base-url: ${spring.ai.openai.base-url}
+    api-key: ${spring.ai.openai.api-key}
+    model: ${AZURE_OPENAI_CHAT_DEPLOYMENT}

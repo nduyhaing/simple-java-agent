@@ -1,0 +1,43 @@
+name: simple-java-agent
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APP_PORT:-5090}:8080" # This computer only: the app serves plain HTTP.
+    env_file: .env # Provider settings; the values below win.
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/agent
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_SECRET: ${APP_SECRET:?run start.ps1, or set it in .env}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"] # Opens once the app is ready.
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  db:
+    image: pgvector/pgvector:0.8.2-pg17-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: agent
+      POSTGRES_USER: agent
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run start.ps1, or set it in .env}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5435}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U agent"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  db-data:
