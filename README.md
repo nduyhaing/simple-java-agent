@@ -1,5 +1,7 @@
 # Simple Java Agent
 
+[![CI](https://github.com/nduyhaing/simple-java-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/nduyhaing/simple-java-agent/actions/workflows/ci.yml)
+
 An AI agent platform in Java that you run yourself, inspired by
 [ntg-jvm-agent](https://github.com/nashtech-garage/ntg-jvm-agent). It works offline with a local model in Ollama,
 or with OpenAI, Azure OpenAI and compatible services.
@@ -99,6 +101,8 @@ docker build --target test .
 docker build --target test mcp-server
 ```
 
+GitHub runs the same tests for every push to `main` and every pull request.
+
 To run the app outside a container you need JDK 25 and Maven. Start the database with `docker compose up -d db`, set
 `DB_PASSWORD` and `APP_SECRET` to the values in `.env`, and run `mvn spring-boot:run`. The MCP server starts the same way in its own folder,
 on port 5092.
@@ -120,3 +124,7 @@ on port 5092.
 - Titles and summaries use the agent's own model, and their tokens count towards the daily limit. When summaries
   start is set under `app.chat` in `application.yml`.
 - Small local models sometimes make mistakes or skip a tool. A larger `OLLAMA_CHAT_MODEL` does better but is slower.
+
+## License
+
+[MIT](LICENSE)
