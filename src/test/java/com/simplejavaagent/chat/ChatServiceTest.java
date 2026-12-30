@@ -19,6 +19,7 @@ import com.simplejavaagent.agent.Agent;
 import com.simplejavaagent.agent.AgentRepository;
 import com.simplejavaagent.chat.ChatService.Turn;
 import com.simplejavaagent.chat.ConversationRepository.Conversation;
+import com.simplejavaagent.chat.ConversationRepository.Memory;
 import com.simplejavaagent.chat.ConversationRepository.Role;
 import com.simplejavaagent.chat.ConversationRepository.StoredMessage;
 import com.simplejavaagent.knowledge.KnowledgeService;
@@ -30,11 +31,13 @@ import com.simplejavaagent.model.ChatModels;
 import com.simplejavaagent.model.ChatModels.AgentModel;
 import com.simplejavaagent.tools.ToolRegistry;
 import com.simplejavaagent.usage.UsageRepository;
+import com.simplejavaagent.usage.UsageRepository.Purpose;
 import com.simplejavaagent.web.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -68,6 +71,8 @@ class ChatServiceTest {
         }
     }
 
+    private static final Picture PICTURE = new Picture("image/png", new byte[] {1});
+
     private final AgentRepository agents = mock();
     private final ConversationRepository conversations = mock();
     private final KnowledgeService knowledge = mock();
@@ -78,18 +83,19 @@ class ChatServiceTest {
     private final UsageRepository usage = mock();
     private final FakeModel model = new FakeModel();
     private final ChatService chat =
-            new ChatService(agents, conversations, knowledge, tools, mcpServers, mcp, models, usage, 2);
+            new ChatService(agents, conversations, knowledge, tools, mcpServers, mcp, models, usage);
 
     private final Account account = new Account(UUID.randomUUID(), "person", "", Account.Role.USER, 100L);
     private final Agent agent = new Agent(UUID.randomUUID(), "Helper", "", "Be kind.", true, null, null, null, null,
             List.of(), List.of());
     private final Conversation conversation =
             new Conversation(UUID.randomUUID(), agent.id(), "Hi", OffsetDateTime.now());
-    private final Turn turn = new Turn(account, agent, conversation, "Hi");
+    private final Turn turn = new Turn(account, agent, conversation, true, "Hi", List.of());
     private final List<ChatEvent> events = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
+        given(conversations.memory(conversation.id())).willReturn(new Memory("", List.of()));
         given(models.of(agent)).willReturn(new AgentModel("Default", "fake", model));
         given(conversations.addMessage(conversation.id(), Role.ASSISTANT, "Hello there")).willReturn(7L);
     }
@@ -103,23 +109,22 @@ class ChatServiceTest {
                 new ChatEvent.Token("Hello"),
                 new ChatEvent.Token(" there"),
                 new ChatEvent.Done(7L));
-        verify(conversations).addMessage(conversation.id(), Role.USER, "Hi");
-        verify(usage).add(account.id(), agent.id(), "fake", 12, 3);
+        verify(conversations).addQuestion(conversation.id(), "Hi", List.of());
+        verify(usage).add(account.id(), agent.id(), "fake", Purpose.ANSWER, 12, 3);
     }
 
     @Test
-    void givesTheModelRecentHistoryAndPassages() {
-        given(conversations.messages(conversation.id())).willReturn(List.of(
-                new StoredMessage(1, Role.USER, "too old", null),
-                new StoredMessage(2, Role.USER, "earlier question", null),
-                new StoredMessage(3, Role.ASSISTANT, "earlier answer", null)));
+    void givesTheModelSummaryHistoryAndPassages() {
+        given(conversations.memory(conversation.id())).willReturn(new Memory("They like tea.", List.of(
+                new StoredMessage(2, Role.USER, "earlier question", null, List.of()),
+                new StoredMessage(3, Role.ASSISTANT, "earlier answer", null, List.of()))));
         given(knowledge.search(agent.id(), "earlier question\nHi")).willReturn(List.of(new Passage("guide.pdf", "Say hello.")));
 
         chat.answer(turn, events::add);
 
         List<Message> sent = model.prompt.getInstructions();
         assertThat(sent).extracting(Message::getText).element(0).asString()
-                .startsWith("Be kind.").contains("guide.pdf", "Say hello.");
+                .startsWith("Be kind.").contains("They like tea.", "guide.pdf", "Say hello.");
         assertThat(sent.subList(1, sent.size())).extracting(Message::getText)
                 .containsExactly("earlier question", "earlier answer", "Hi");
         assertThat(events).contains(new ChatEvent.Sources(List.of("guide.pdf")));
@@ -151,7 +156,7 @@ class ChatServiceTest {
     void refusesQuestionsOverTheDailyLimit() {
         given(usage.usedToday(account.id())).willReturn(100L);
 
-        assertThatThrownBy(() -> chat.begin(account, agent.id(), null, "Hi"))
+        assertThatThrownBy(() -> chat.begin(account, agent.id(), null, "Hi", List.of()))
                 .isInstanceOf(ResponseStatusException.class);
         verify(conversations, never()).create(any(), any(), any());
     }
@@ -162,14 +167,28 @@ class ChatServiceTest {
                 List.of(), List.of());
         given(agents.find(inactive.id())).willReturn(Optional.of(inactive));
 
-        assertThatThrownBy(() -> chat.begin(account, inactive.id(), null, "Hi")).isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> chat.begin(account, null, UUID.randomUUID(), "Hi"))
+        assertThatThrownBy(() -> chat.begin(account, inactive.id(), null, "Hi", List.of())).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> chat.begin(account, null, UUID.randomUUID(), "Hi", List.of()))
                 .isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void shortensTitles() {
-        assertThat(ChatService.title("  Hello\n world ")).isEqualTo("Hello world");
-        assertThat(ChatService.title("x".repeat(100))).hasSize(60).endsWith("…");
+    void showsOnlyTheLatestPicturesAgain() {
+        given(conversations.memory(conversation.id())).willReturn(new Memory("", List.of(
+                new StoredMessage(1, Role.USER, "first", null, List.of(UUID.randomUUID())),
+                new StoredMessage(2, Role.USER, "second", null, List.of(UUID.randomUUID())))));
+        given(conversations.pictures(2)).willReturn(List.of(PICTURE));
+
+        chat.answer(turn, events::add);
+        assertThat(picturesPerQuestion()).containsExactly(0, 1, 0);
+
+        chat.answer(new Turn(account, agent, conversation, false, "Hi", List.of(PICTURE, PICTURE)), events::add);
+        assertThat(picturesPerQuestion()).containsExactly(0, 0, 2);
+        verify(conversations, never()).pictures(1);
+    }
+
+    private List<Integer> picturesPerQuestion() {
+        return model.prompt.getInstructions().stream().filter(UserMessage.class::isInstance)
+                .map(message -> ((UserMessage) message).getMedia().size()).toList();
     }
 }

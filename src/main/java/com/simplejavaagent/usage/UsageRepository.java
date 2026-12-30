@@ -7,9 +7,12 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Tokens used per reply. */
+/** Tokens used by the models. */
 @Repository
 public class UsageRepository {
+
+    /** What a model was asked for. */
+    public enum Purpose { ANSWER, TITLE, SUMMARY }
 
     public record Total(String name, long replies, long promptTokens, long completionTokens) {
     }
@@ -18,7 +21,7 @@ public class UsageRepository {
     }
 
     private static final String TOTALS = """
-            count(*) AS replies, sum(prompt_tokens) AS prompt_tokens, sum(completion_tokens) AS completion_tokens
+            count(*) FILTER (WHERE purpose = 'ANSWER') AS replies, sum(prompt_tokens) AS prompt_tokens, sum(completion_tokens) AS completion_tokens
             FROM token_usage u
             """;
     private static final String SINCE = " WHERE u.created_at >= now() - make_interval(days => :days) ";
@@ -29,12 +32,13 @@ public class UsageRepository {
         this.jdbc = jdbc;
     }
 
-    public void add(UUID accountId, UUID agentId, String model, long promptTokens, long completionTokens) {
+    public void add(UUID accountId, UUID agentId, String model, Purpose purpose, long promptTokens, long completionTokens) {
         jdbc.sql("""
-                INSERT INTO token_usage (account_id, agent_id, model, prompt_tokens, completion_tokens)
-                VALUES (:accountId, :agentId, :model, :promptTokens, :completionTokens)
+                INSERT INTO token_usage (account_id, agent_id, model, purpose, prompt_tokens, completion_tokens)
+                VALUES (:accountId, :agentId, :model, :purpose, :promptTokens, :completionTokens)
                 """)
                 .param("accountId", accountId).param("agentId", agentId).param("model", model)
+                .param("purpose", purpose.name())
                 .param("promptTokens", promptTokens).param("completionTokens", completionTokens)
                 .update();
     }

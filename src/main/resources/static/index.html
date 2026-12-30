@@ -41,6 +41,9 @@
       </header>
       <section id="messages" aria-live="polite"></section>
       <form id="composer">
+        <div id="attached" hidden></div>
+        <input id="picker" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+        <button id="attach" type="button">Picture</button>
         <textarea id="question" rows="2" maxlength="20000" placeholder="Ask something" aria-label="Question"></textarea>
         <button id="send" class="primary">Send</button>
       </form>

@@ -71,8 +71,15 @@ aside footer { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; 
 .reactions button { padding: .1rem .5rem; font-size: .85rem; border-color: transparent; }
 .reactions button[aria-pressed="true"] { border-color: var(--accent); }
 
-#composer { display: flex; gap: .5rem; width: 100%; max-width: 50rem; margin: 0 auto; padding: .75rem 1rem 1rem; }
-#question { flex: 1; resize: vertical; }
+#composer { display: flex; flex-wrap: wrap; gap: .5rem; width: 100%; max-width: 50rem; margin: 0 auto; padding: .75rem 1rem 1rem; }
+#question { flex: 1 1 12rem; resize: vertical; }
+
+#attached { display: flex; gap: .5rem; flex: 1 1 100%; }
+#attached button { padding: .2rem; }
+#attached img { display: block; height: 4rem; max-width: 8rem; object-fit: cover; border-radius: 6px; }
+.pictures { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; margin-bottom: .5rem; }
+.pictures:empty { display: none; }
+.pictures img { display: block; max-width: 14rem; max-height: 14rem; border-radius: 8px; }
 
 #admin-tabs { display: flex; flex-wrap: wrap; gap: .25rem; }
 #admin-tabs button { background: none; border-color: transparent; }

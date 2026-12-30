@@ -26,7 +26,7 @@ class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         // The rest of a streamed reply; the request itself was checked when it arrived.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/api/session", "/api/setup", "/api/login", "/api/shared/*").permitAll()
+                        .requestMatchers("/api/session", "/api/setup", "/api/login", "/api/shared/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll()) // The web page; it holds no data.
@@ -42,7 +42,7 @@ class SecurityConfig {
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .csrf(csrf -> csrf.spa())
                 .headers(headers -> headers.contentSecurityPolicy(policy -> policy.policyDirectives(
-                        "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")))
+                        "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")))
                 .sessionManagement(session -> session
                         .maximumSessions(-1)
                         .sessionRegistry(sessions)

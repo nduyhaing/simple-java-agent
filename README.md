@@ -10,7 +10,8 @@ or with OpenAI, Azure OpenAI and compatible services.
 - **Models** from Ollama, OpenAI, Azure OpenAI or any service with the OpenAI API, chosen per agent.
 - **Tools**: time, calculator, weather, web pages, Wikipedia, web search and any MCP server.
 - **Knowledge** from PDF, Office, HTML and text files, found by meaning.
-- **Chat** with streamed answers, history, reactions and share links that expire.
+- **Chat** with streamed answers, pictures, history, reactions and share links that expire.
+- **Long chats**: older messages are summed up, so the agent still remembers them. New chats get a title by themselves.
 - **Accounts** with an administrator and a user role, private chats and daily token limits.
 - **Administration** of agents, models, MCP servers, accounts and token usage.
 
@@ -69,7 +70,7 @@ The web page is plain HTML, CSS and JavaScript with no build step.
 | --- | --- |
 | `account` | Sign-in, roles, accounts and encryption of stored keys |
 | `agent` | Agents and their settings |
-| `chat` | Running an agent, conversations, reactions and share links |
+| `chat` | Running an agent, conversations, pictures, summaries, reactions and share links |
 | `knowledge` | Reading, splitting and searching documents |
 | `mcp` | MCP servers |
 | `model` | Model providers |
@@ -100,4 +101,8 @@ on port 5092.
 - The weather tool sends the city name to [Open-Meteo](https://open-meteo.com), which is free for non-commercial use.
 - For an MCP server on this computer, use `http://host.docker.internal:<port>/mcp`. Connect only servers you trust.
 - Administrators see token counts, but the app gives them no way to open other people's chats.
+- Pictures need a model that can read them, such as `qwen3.5`. Without a graphics card, one can take half a minute
+  or more. The web page shrinks large ones to 1024 pixels first, so very small print may get lost.
+- Titles and summaries use the agent's own model, and their tokens count towards the daily limit. When summaries
+  start is set under `app.chat` in `application.yml`.
 - Small local models sometimes make mistakes or skip a tool. A larger `OLLAMA_CHAT_MODEL` does better but is slower.

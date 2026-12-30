@@ -35,6 +35,10 @@ sealed interface ChatEvent {
     record Done(Long messageId) implements ChatEvent {
     }
 
+    /** The model found a better title. Comes after {@link Done}, when the person can already go on. */
+    record Titled(UUID conversationId, String title) implements ChatEvent {
+    }
+
     record Failed(String message) implements ChatEvent {
     }
 }

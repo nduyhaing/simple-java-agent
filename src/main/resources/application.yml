@@ -16,7 +16,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 20MB
-      max-request-size: 21MB
+      max-request-size: 22MB
   mvc:
     problemdetails:
       enabled: true
@@ -48,7 +48,10 @@ app:
   secret: ${APP_SECRET:} # Encrypts stored API keys and tokens.
   ollama-context-tokens: ${OLLAMA_CONTEXT_TOKENS:8192}
   chat:
-    history-messages: 20 # Earlier messages the model sees.
+    # Older messages are summed up once there are more messages or characters than this.
+    summarize-after-messages: 20
+    summarize-after-characters: 12000
+    kept-messages: 6 # The latest ones stay as they are.
   knowledge:
     passage-tokens: 400
     max-passages: 4

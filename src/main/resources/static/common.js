@@ -5,6 +5,13 @@ export function element(tag, properties = {}, ...children) {
   return node;
 }
 
+/** Shows the pictures of a question; each opens in full in a new tab. */
+export function showPictures(addresses) {
+  return element('div', { className: 'pictures' }, ...addresses.map(address =>
+    element('a', { href: address, target: '_blank', rel: 'noopener' },
+      element('img', { src: address, alt: 'Attached picture' }))));
+}
+
 /** Sends a request with the CSRF token that the server put in a cookie. */
 export async function request(method, path, { json, form, signal } = {}) {
   const headers = {};

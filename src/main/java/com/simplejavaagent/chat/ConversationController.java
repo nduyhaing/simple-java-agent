@@ -1,6 +1,7 @@
 package com.simplejavaagent.chat;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.simplejavaagent.account.Account;
@@ -16,6 +17,8 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -104,6 +107,21 @@ class ConversationController {
     @GetMapping("/shared/{token}")
     SharedConversation shared(@PathVariable String token) {
         return shares.open(token).orElseThrow(() -> new NotFoundException("This link has expired or was withdrawn"));
+    }
+
+    @GetMapping("/pictures/{id}")
+    ResponseEntity<byte[]> picture(@PathVariable UUID id, @AuthenticationPrincipal Account me) {
+        return show(conversations.picture(id, me.id()));
+    }
+
+    @GetMapping("/shared/{token}/pictures/{id}")
+    ResponseEntity<byte[]> sharedPicture(@PathVariable String token, @PathVariable UUID id) {
+        return show(shares.picture(token, id));
+    }
+
+    private static ResponseEntity<byte[]> show(Optional<Picture> found) {
+        Picture picture = found.orElseThrow(() -> new NotFoundException("Picture not found"));
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(picture.type())).body(picture.data());
     }
 
     private void requireOwn(UUID id, Account me) {

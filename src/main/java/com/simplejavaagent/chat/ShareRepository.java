@@ -60,10 +60,22 @@ class ShareRepository {
                 """)
                 .param("token", token).query(Found.class).optional()
                 .map(found -> new SharedConversation(found.title(), jdbc.sql("""
-                        SELECT id, role, content, NULL AS reaction FROM message
+                        SELECT id, role, content, NULL AS reaction,
+                            ARRAY(SELECT p.id FROM picture p WHERE p.message_id = message.id ORDER BY position)
+                                AS pictures
+                        FROM message
                         WHERE conversation_id = :id AND id <= :last ORDER BY id
                         """)
                         .param("id", found.conversationId()).param("last", found.lastMessageId())
-                        .query(StoredMessage.class).list()));
+                        .query(ConversationRepository::mapMessage).list()));
+    }
+
+    Optional<Picture> picture(String token, UUID id) {
+        return jdbc.sql("""
+                SELECT p.type, p.data
+                FROM share s JOIN message m ON m.conversation_id = s.conversation_id AND m.id <= s.last_message_id
+                JOIN picture p ON p.message_id = m.id
+                WHERE s.token = :token AND s.expires_at > now() AND p.id = :id
+                """).param("token", token).param("id", id).query(ConversationRepository::mapPicture).optional();
     }
 }

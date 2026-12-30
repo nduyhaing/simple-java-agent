@@ -1,14 +1,18 @@
-import { api, element, request, showForm } from './common.js';
+import { api, element, request, showForm, showPictures } from './common.js';
 import { renderMarkdown } from './markdown.js';
 
 const find = id => document.getElementById(id);
 const messages = find('messages');
 const question = find('question');
 const send = find('send');
+const MAX_PICTURES = 4;
+const MAX_PICTURE_BYTES = 5_000_000;
+const MAX_PICTURE_SIDE = 1024; // Local models need far longer for larger pictures.
 
 let conversations = [];
 let current = null; // The open conversation, or null for a new one.
 let running = null; // Stops the answer that is being written.
+let attached = []; // Pictures for the next question, as { blob, url }.
 
 /** Loads agents and conversations; the open conversation stays open. */
 export async function startChat() {
@@ -55,12 +59,17 @@ async function open(conversation) {
   question.focus();
 }
 
-function showMessage({ id, role, content, reaction }) {
+function showMessage({ id, role, content, reaction, pictures }) {
   if (role === 'USER') {
-    return element('article', { className: 'message user' }, element('div', { className: 'text', textContent: content }));
+    return showQuestion(content, pictures.map(picture => `/api/pictures/${picture}`));
   }
   return element('article', { className: 'message assistant' },
     element('div', { className: 'text' }, renderMarkdown(content)), reactions(id, content, reaction));
+}
+
+function showQuestion(content, addresses) {
+  return element('article', { className: 'message user' }, showPictures(addresses),
+    element('div', { className: 'text', textContent: content }));
 }
 
 function reactions(messageId, content, reaction) {
@@ -78,13 +87,13 @@ function reactions(messageId, content, reaction) {
   return bar;
 }
 
-async function ask(text) {
+async function ask(text, pictures) {
   const controller = running = new AbortController();
   send.textContent = 'Stop';
   const activity = element('div', { className: 'activity', textContent: 'Thinking…' });
   const answer = element('div', { className: 'text' });
   const article = element('article', { className: 'message assistant' }, activity, answer);
-  messages.append(showMessage({ role: 'USER', content: text }), article);
+  messages.append(showQuestion(text, pictures.map(picture => picture.url)), article);
   messages.scrollTop = messages.scrollHeight;
 
   let written = '';
@@ -111,27 +120,38 @@ async function ask(text) {
       if (atEnd) messages.scrollTop = messages.scrollHeight;
     },
     done({ messageId }) {
+      finish(); // A title may still follow, but the next question can be asked.
       if (messageId) article.append(reactions(messageId, written, null));
       else note('The model gave no answer');
+    },
+    titled({ conversationId, title }) {
+      const conversation = conversations.find(({ id }) => id === conversationId);
+      if (!conversation) return;
+      conversation.title = title;
+      showConversations();
     },
     failed: ({ message }) => article.append(element('p', { className: 'error', textContent: message })),
   };
 
+  const finish = () => {
+    if (running !== controller) return;
+    running = null;
+    send.textContent = 'Send';
+  };
+  const form = new FormData();
+  form.append(current ? 'conversationId' : 'agentId', current?.id ?? find('agent').value);
+  form.append('message', text);
+  for (const { blob } of pictures) form.append('pictures', blob, 'picture');
+
   try {
-    const response = await request('POST', '/api/chat', {
-      json: current ? { conversationId: current.id, message: text } : { agentId: find('agent').value, message: text },
-      signal: controller.signal,
-    });
+    const response = await request('POST', '/api/chat', { form, signal: controller.signal });
     for await (const { name, data } of readEvents(response.body)) handlers[name]?.(data);
   } catch (error) {
     if (controller.signal.aborted) note('Stopped');
     else article.append(element('p', { className: 'error', textContent: error.message }));
   } finally {
     if (activity.textContent === 'Thinking…') activity.textContent = '';
-    if (running === controller) {
-      running = null;
-      send.textContent = 'Send';
-    }
+    finish();
   }
 }
 
@@ -153,6 +173,67 @@ async function* readEvents(body) {
   }
 }
 
+async function attach(files) {
+  for (const file of files) {
+    if (attached.length === MAX_PICTURES) {
+      alert(`You can attach up to ${MAX_PICTURES} pictures.`);
+      break;
+    }
+    try {
+      const blob = await shrink(file);
+      attached.push({ blob, url: URL.createObjectURL(blob) });
+    } catch {
+      alert(`${file.name} is not a picture that can be attached.`);
+    }
+  }
+  showAttached();
+}
+
+/** Makes large pictures smaller, so that photos from a phone fit too. */
+async function shrink(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = MAX_PICTURE_SIDE / Math.max(bitmap.width, bitmap.height);
+  if (scale >= 1 && file.size <= MAX_PICTURE_BYTES) return file;
+  const canvas = element('canvas', {
+    width: Math.max(1, Math.round(bitmap.width * Math.min(scale, 1))),
+    height: Math.max(1, Math.round(bitmap.height * Math.min(scale, 1))),
+  });
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff'; // JPEG has no transparency.
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Cannot shrink the picture')), 'image/jpeg', 0.9));
+}
+
+function showAttached() {
+  find('attached').hidden = !attached.length;
+  find('attached').replaceChildren(...attached.map(picture =>
+    element('button', {
+      type: 'button', title: 'Remove', ariaLabel: 'Remove picture',
+      onclick: () => {
+        attached = attached.filter(other => other !== picture);
+        URL.revokeObjectURL(picture.url);
+        showAttached();
+      },
+    }, element('img', { src: picture.url, alt: '' }))));
+}
+
+find('attach').onclick = () => find('picker').click();
+
+find('picker').onchange = async event => {
+  await attach([...event.target.files]);
+  event.target.value = ''; // Lets the same file be picked again.
+  question.focus();
+};
+
+question.onpaste = event => {
+  const files = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'));
+  if (!files.length) return;
+  event.preventDefault();
+  attach(files);
+};
+
 find('composer').onsubmit = event => {
   event.preventDefault();
   if (running) {
@@ -160,9 +241,15 @@ find('composer').onsubmit = event => {
     return;
   }
   const text = question.value.trim();
-  if (!text) return;
+  if (!text) {
+    if (attached.length) question.placeholder = 'Ask something about the picture';
+    return;
+  }
+  const pictures = attached;
+  attached = [];
+  showAttached();
   question.value = '';
-  ask(text);
+  ask(text, pictures);
 };
 
 question.onkeydown = event => {
