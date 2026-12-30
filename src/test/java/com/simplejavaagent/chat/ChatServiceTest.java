@@ -118,7 +118,7 @@ class ChatServiceTest {
         given(conversations.memory(conversation.id())).willReturn(new Memory("They like tea.", List.of(
                 new StoredMessage(2, Role.USER, "earlier question", null, List.of()),
                 new StoredMessage(3, Role.ASSISTANT, "earlier answer", null, List.of()))));
-        given(knowledge.search(agent.id(), "earlier question\nHi")).willReturn(List.of(new Passage("guide.pdf", "Say hello.")));
+        given(knowledge.search(agent.id(), "earlier question\nHi")).willReturn(List.of(new Passage("guide.pdf", "Say hello.", 0.8)));
 
         chat.answer(turn, events::add);
 

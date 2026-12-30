@@ -90,8 +90,12 @@ aside footer { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; 
 table { border-collapse: collapse; }
 .table table { width: 100%; }
 th, td { padding: .5rem .75rem; text-align: left; border-bottom: 1px solid var(--line); }
-td:last-child:has(button) { white-space: nowrap; }
 td button { margin: .1rem .25rem .1rem 0; }
+
+.search { display: flex; gap: .5rem; max-width: 40rem; margin-bottom: .75rem; }
+.search input { flex: 1; min-width: 0; }
+.passage { max-width: 50rem; margin-bottom: .75rem; padding: .75rem; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.passage p { margin: 0 0 .5rem; white-space: pre-wrap; }
 
 dialog { width: min(36rem, calc(100vw - 2rem)); max-height: 90dvh; overflow-y: auto; padding: 1.25rem; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 12px; }
 dialog::backdrop { background: rgb(0 0 0 / .4); }

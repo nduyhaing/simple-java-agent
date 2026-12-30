@@ -85,30 +85,134 @@ async function showAgents() {
 
 async function showDocuments(agent) {
   const path = `/api/admin/agents/${agent.id}/documents`;
-  const refresh = () => showDocuments(agent);
-  const documents = await api('GET', path);
-  const picker = element('input', { type: 'file', multiple: true, hidden: true, accept: '.pdf,.docx,.pptx,.xlsx,.html,.md,.txt,.csv' });
+  const list = element('div');
   const status = element('p');
+  const found = element('div');
+  let shown; // The list as last drawn, so that polling does not disturb anyone.
+
+  const refresh = async () => {
+    const documents = await api('GET', path);
+    if (shown !== JSON.stringify(documents)) {
+      shown = JSON.stringify(documents);
+      list.replaceChildren(documents.length ? table(['Name', 'Status', 'Added', ''], documents.map(row))
+        : element('p', { textContent: 'No documents yet. The agent can look things up in what you add here.' }));
+    }
+    if (documents.some(document => document.status === 'WAITING')) poll();
+  };
+  let timer;
+  const poll = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (list.isConnected) refresh().catch(poll); // Tries again when the app restarts, for example.
+    }, 2000);
+  };
+
+  const row = document => {
+    const own = `/api/admin/documents/${document.id}`;
+    const readAgain = async () => {
+      if (document.status === 'READY'
+        && !confirm('Fetch this page again? Passages you changed by hand are replaced.')) return;
+      await api('POST', `${own}/read`);
+      await refresh();
+    };
+    const change = () => showForm('Change document', [
+      { name: 'name', label: 'Name', required: true, maxLength: 200, hint: 'Agents name it in their answers.' },
+      { name: 'active', label: 'The agent uses this document', type: 'checkbox' },
+    ], document, async values => {
+      await api('PUT', own, values);
+      await refresh();
+    });
+    const waiting = document.status === 'WAITING';
+    return [
+      document.address
+        ? element('a', { href: document.address, target: '_blank', rel: 'noopener noreferrer', textContent: document.name })
+        : document.name,
+      waiting ? 'Reading…' : document.status === 'FAILED'
+        ? element('span', { className: 'error', textContent: `Failed: ${document.error}` })
+        : document.active ? 'In use' : 'Off',
+      new Date(document.createdAt).toLocaleString(),
+      [button('Passages', () => showPassages(agent, document)), button('Change', change),
+        ...(!waiting && (document.address || document.status === 'FAILED')
+          ? [button(document.status === 'FAILED' ? 'Try again' : 'Read again', readAgain)] : []),
+        removeButton(document.name, own, refresh)],
+    ];
+  };
+
+  const picker = element('input', { type: 'file', multiple: true, hidden: true, accept: '.pdf,.docx,.pptx,.xlsx,.html,.md,.txt,.csv' });
   picker.onchange = () => attempt(async () => {
     try {
       for (const file of picker.files) {
-        status.textContent = `Reading ${file.name}…`;
+        status.textContent = `Sending ${file.name}…`;
         const form = new FormData();
         form.append('file', file);
         await request('POST', path, { form });
       }
     } finally {
+      status.textContent = '';
+      picker.value = ''; // Lets the same file be picked again.
       await refresh();
     }
   });
-  page(`Documents of ${agent.name}`, 'Add files', () => picker.click(), element('div', {}, picker, status,
-    documents.length
-      ? table(['Name', 'Added', ''], documents.map(document => [
-        document.name, new Date(document.createdAt).toLocaleString(),
-        [removeButton(document.name, `/api/admin/documents/${document.id}`, refresh)],
-      ]))
-      : element('p', { textContent: 'No documents yet. The agent can look things up in the files you add here.' }),
+  const addPage = () => showForm('Add web page', [
+    { name: 'address', label: 'Address', type: 'url', required: true, maxLength: 2000, hint: 'Public pages only, and only this one page.' },
+  ], {}, async values => {
+    await api('POST', `${path}/web-pages`, values);
+    await refresh();
+  });
+  const addText = () => showForm('Add text', [
+    { name: 'name', label: 'Name', required: true, maxLength: 200 },
+    { name: 'text', label: 'Text', type: 'textarea', rows: 12, required: true, maxLength: 1000000 },
+  ], {}, async values => {
+    await api('POST', `${path}/texts`, values);
+    await refresh();
+  });
+
+  const search = element('form', { className: 'search' },
+    element('input', { name: 'question', required: true, maxLength: 1000, placeholder: 'A question', ariaLabel: 'A question' }),
+    element('button', { textContent: 'Search' }));
+  search.onsubmit = event => {
+    event.preventDefault();
+    attempt(async () => {
+      found.replaceChildren(element('p', { textContent: 'Searching…' }));
+      try {
+        const question = new URLSearchParams({ question: search.elements.question.value });
+        const passages = await api('GET', `/api/admin/agents/${agent.id}/passages?${question}`);
+        found.replaceChildren(...passages.map(passage => element('article', { className: 'passage' },
+          element('small', { textContent: `${passage.document}, ${Math.round(passage.similarity * 100)}% similar` }),
+          element('p', { textContent: passage.text }))));
+        if (!passages.length) found.append(element('p', { textContent: 'Nothing fits this question.' }));
+      } catch (error) {
+        found.replaceChildren();
+        throw error;
+      }
+    });
+  };
+
+  await refresh();
+  page(`Documents of ${agent.name}`, 'Add files', () => picker.click(), element('div', {}, picker,
+    button('Add web page', addPage), ' ', button('Add text', addText), status, list,
+    element('h3', { textContent: 'Try a search' }),
+    element('p', { textContent: 'See which passages the agent gets for a question.' }), search, found,
     button('Back to agents', showAgents)));
+}
+
+async function showPassages(agent, document) {
+  const path = `/api/admin/documents/${document.id}/passages`;
+  const refresh = () => showPassages(agent, document);
+  const passages = await api('GET', path);
+  const edit = passage => showForm(passage.id ? 'Change passage' : 'Add passage', [
+    { name: 'text', label: 'Text', type: 'textarea', rows: 14, required: true, maxLength: 6000 },
+  ], passage, async values => {
+    await (passage.id ? api('PUT', `/api/admin/passages/${passage.id}`, values) : api('POST', path, values));
+    await refresh();
+  });
+  page(`Passages of ${document.name}`, 'Add passage', () => edit({}), element('div', {},
+    ...passages.map((passage, index) => element('article', { className: 'passage' },
+      element('p', { textContent: passage.text }),
+      button('Change', () => edit(passage)), ' ',
+      removeButton(`Passage ${index + 1}`, `/api/admin/passages/${passage.id}`, refresh))),
+    passages.length ? '' : element('p', { textContent: 'No passages. The agent finds nothing in this document.' }),
+    button('Back to documents', () => showDocuments(agent))));
 }
 
 async function showProviders() {

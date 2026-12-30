@@ -32,6 +32,7 @@ import org.springframework.stereotype.Component;
 /**
  * Opens web addresses that a model or a web page chose, but only on the public internet. The check happens where
  * the connection looks up its address, so it also covers redirects, and a name cannot change its address in between.
+ * The app has its own copy, for web pages that are added as documents: change both together.
  */
 @Component
 class PublicWeb {

@@ -53,6 +53,7 @@ app:
     summarize-after-characters: 12000
     kept-messages: 6 # The latest ones stay as they are.
   knowledge:
+    check-every: 2s # Looks for documents that wait to be read.
     passage-tokens: 400
     max-passages: 4
     min-similarity: 0.4 # 0 to 1. Lower finds more, but less relevant, passages.

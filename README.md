@@ -9,7 +9,7 @@ or with OpenAI, Azure OpenAI and compatible services.
 - **Agents** with their own instructions, model, temperature, tools and documents.
 - **Models** from Ollama, OpenAI, Azure OpenAI or any service with the OpenAI API, chosen per agent.
 - **Tools**: time, calculator, weather, web pages, Wikipedia, web search and any MCP server.
-- **Knowledge** from PDF, Office, HTML and text files, found by meaning.
+- **Knowledge** from PDF, Office, HTML and text files, web pages and typed text, found by meaning.
 - **Chat** with streamed answers, pictures, history, reactions and share links that expire.
 - **Long chats**: older messages are summed up, so the agent still remembers them. New chats get a title by themselves.
 - **Accounts** with an administrator and a user role, private chats and daily token limits.
@@ -37,6 +37,16 @@ Set `LLM_PROVIDER` in `.env` to `openai` or `azure`, fill in the settings below 
 This provider also reads your documents. Each one keeps its own index, so add the documents again after switching.
 
 Administrators can add more providers under **Admin > Models** and pick one per agent.
+
+### Knowledge
+
+Under **Admin > Agents > Documents** you can add files, public web pages and your own text. They are read in the
+background, one after the other; the list shows when each is ready or why it failed. There you can also:
+
+- see, change, add and delete the passages a document was split into,
+- turn a document off without deleting it,
+- fetch a web page again after it changed, which replaces passages you changed by hand,
+- try a search to see what the agent would find for a question.
 
 ### Web tools
 
@@ -71,7 +81,7 @@ The web page is plain HTML, CSS and JavaScript with no build step.
 | `account` | Sign-in, roles, accounts and encryption of stored keys |
 | `agent` | Agents and their settings |
 | `chat` | Running an agent, conversations, pictures, summaries, reactions and share links |
-| `knowledge` | Reading, splitting and searching documents |
+| `knowledge` | Reading documents and web pages in the background, passages and search |
 | `mcp` | MCP servers |
 | `model` | Model providers |
 | `tools` | Built-in tools |
@@ -103,6 +113,10 @@ on port 5092.
 - Administrators see token counts, but the app gives them no way to open other people's chats.
 - Pictures need a model that can read them, such as `qwen3.5`. Without a graphics card, one can take half a minute
   or more. The web page shrinks large ones to 1024 pixels first, so very small print may get lost.
+- Without a graphics card, reading documents takes about 3 seconds per passage, roughly half a page. Agents can use
+  a new document once it is ready.
+- Files are not kept once they have been read, only their passages. PDF files that are just scanned pictures have no
+  text to read.
 - Titles and summaries use the agent's own model, and their tokens count towards the daily limit. When summaries
   start is set under `app.chat` in `application.yml`.
 - Small local models sometimes make mistakes or skip a tool. A larger `OLLAMA_CHAT_MODEL` does better but is slower.
