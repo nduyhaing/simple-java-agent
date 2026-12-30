@@ -10,6 +10,9 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5435/agent}
     username: ${DB_USERNAME:agent}
     password: ${DB_PASSWORD:}
+  flyway:
+    placeholders:
+      mcp-server-url: ${MCP_SERVER_URL:http://localhost:5092/mcp}
   servlet:
     multipart:
       max-file-size: 20MB

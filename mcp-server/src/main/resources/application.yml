@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: mcp-server
+  ai:
+    mcp:
+      server:
+        name: simple-java-agent-web-tools
+        version: 0.1.0
+        type: sync
+        protocol: stateless # Plain request and answer; the tools keep nothing between calls.
+        annotation-scanner:
+          enabled: false # McpServerApplication lists the tools.
+
+server:
+  port: ${PORT:5092}
+
+tools:
+  brave-api-key: ${BRAVE_SEARCH_API_KEY:} # Turns on web_search.

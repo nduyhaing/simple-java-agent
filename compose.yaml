@@ -15,8 +15,22 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       APP_SECRET: ${APP_SECRET:?run start.ps1, or set it in .env}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      MCP_SERVER_URL: http://mcp-server:8080/mcp
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"] # Opens once the app is ready.
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  # No port is open to this computer: only the app reaches it, so it needs no sign-in.
+  mcp-server:
+    build: mcp-server
+    restart: unless-stopped
+    environment:
+      BRAVE_SEARCH_API_KEY: ${BRAVE_SEARCH_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
       interval: 5s
       timeout: 5s
       retries: 20

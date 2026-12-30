@@ -8,7 +8,7 @@ or with OpenAI, Azure OpenAI and compatible services.
 
 - **Agents** with their own instructions, model, temperature, tools and documents.
 - **Models** from Ollama, OpenAI, Azure OpenAI or any service with the OpenAI API, chosen per agent.
-- **Tools**: time, calculator, weather and any MCP server.
+- **Tools**: time, calculator, weather, web pages, Wikipedia, web search and any MCP server.
 - **Knowledge** from PDF, Office, HTML and text files, found by meaning.
 - **Chat** with streamed answers, history, reactions and share links that expire.
 - **Accounts** with an administrator and a user role, private chats and daily token limits.
@@ -37,6 +37,19 @@ This provider also reads your documents. Each one keeps its own index, so add th
 
 Administrators can add more providers under **Admin > Models** and pick one per agent.
 
+### Web tools
+
+The second service, in `mcp-server`, is an MCP server with tools for the web:
+
+| Tool | Notes |
+| --- | --- |
+| `read_web_page` | Public pages only; refuses this computer and private networks |
+| `search_wikipedia` | In any language |
+| `web_search` | Appears once `BRAVE_SEARCH_API_KEY` is set in `.env`; uses [Brave Search](https://brave.com/search/api/) |
+
+It is already listed under **Admin > MCP** as "Web tools". To use it, change an agent and tick it under **MCP servers**.
+Web pages can try to mislead a model, so give these tools only to agents that need them.
+
 ## Architecture
 
 ```mermaid
@@ -44,7 +57,9 @@ flowchart LR
     browser["Browser<br/>HTML and JavaScript"] -->|HTTP, server-sent events| app["Spring Boot app"]
     app --> db[("PostgreSQL<br/>+ pgvector")]
     app --> models["Ollama, OpenAI<br/>or Azure OpenAI"]
-    app --> tools["MCP servers,<br/>weather"]
+    app --> web["Web tools<br/>(mcp-server)"]
+    app --> tools["Other MCP servers,<br/>weather"]
+    web --> internet["Web pages, Wikipedia,<br/>Brave Search"]
 ```
 
 Java 25, Spring Boot 4, Spring AI 2, Spring Security, Flyway and PostgreSQL with pgvector.
@@ -61,7 +76,8 @@ The web page is plain HTML, CSS and JavaScript with no build step.
 | `tools` | Built-in tools |
 | `usage` | Token usage |
 
-To add a tool, write a `@Tool` method in a component and list it in the constructor of `tools/ToolRegistry.java`.
+To add a built-in tool, write a `@Tool` method in a component and list it in the constructor of
+`tools/ToolRegistry.java`. To add one to the MCP server, list it in `McpServerApplication.java`.
 
 ## Development
 
@@ -69,10 +85,12 @@ Run the tests in a container:
 
 ```powershell
 docker build --target test .
+docker build --target test mcp-server
 ```
 
 To run the app outside a container you need JDK 25 and Maven. Start the database with `docker compose up -d db`, set
-`DB_PASSWORD` and `APP_SECRET` to the values in `.env`, and run `mvn spring-boot:run`.
+`DB_PASSWORD` and `APP_SECRET` to the values in `.env`, and run `mvn spring-boot:run`. The MCP server starts the same way in its own folder,
+on port 5092.
 
 ## Good to know
 
