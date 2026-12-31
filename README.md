@@ -33,6 +33,21 @@ Then open <http://localhost:5090> and create the administrator account. There is
 If Windows blocks the script, run `powershell -ExecutionPolicy Bypass -File .\start.ps1`.
 `docker compose down` stops the app and keeps your data; adding `--volumes` deletes the data too.
 
+### Backups
+
+```powershell
+.\backup.ps1
+.\restore.ps1 -File .\backups\agent-2026-12-31-120000.dump
+```
+
+`backup.ps1` saves accounts, agents, chats and documents in one file in `backups`, or in another `-Folder`, while the
+app keeps running. Nothing runs it by itself, so do it regularly and before updates. Copy the files to another place,
+and keep them private: they contain all chats.
+
+`restore.ps1` replaces everything with what is in the file. It asks first, saves the current state, and changes nothing
+if the file is damaged. The app is not available for a moment. On a new computer, put your old `.env` in the folder
+before you restore: without its `APP_SECRET`, API keys and tokens have to be entered again.
+
 ### Other model providers
 
 Set `LLM_PROVIDER` in `.env` to `openai` or `azure`, fill in the settings below it, and run `start.ps1` again.

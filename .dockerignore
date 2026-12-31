@@ -2,3 +2,5 @@ target
 mcp-server
 .git
 .env
+backups
+*.dump

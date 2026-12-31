@@ -24,6 +24,14 @@ class SecretBoxTest {
     }
 
     @Test
+    void treatsWhatAnotherSecretEncryptedAsMissing() {
+        SecretBox other = new SecretBox("another-secret-another-secret-another");
+
+        assertThat(box.decrypt(other.encrypt("api-key"))).isNull();
+        assertThat(box.decrypt("not encrypted")).isNull();
+    }
+
+    @Test
     void refusesShortSecrets() {
         assertThatThrownBy(() -> new SecretBox("short")).hasMessageContaining("APP_SECRET");
     }
