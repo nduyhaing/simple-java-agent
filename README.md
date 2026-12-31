@@ -107,6 +107,9 @@ docker build --target test .
 docker build --target test mcp-server
 ```
 
+The first command also starts a PostgreSQL inside the build, for the tests that need a database. They are skipped when
+you run `mvn test` yourself, unless `TEST_DB_URL` names an empty database for them; they delete what is in it.
+
 GitHub runs the same tests for every push to `main` and every pull request.
 
 To run the app outside a container you need JDK 25 and Maven. Start the database with `docker compose up -d db`, set
@@ -127,6 +130,8 @@ on port 5092.
   a new document once it is ready.
 - Files are not kept once they have been read, only their passages. PDF files that are just scanned pictures have no
   text to read.
+- Daily token limits start again at midnight in the `TIME_ZONE` set in `.env`, for example `Europe/Zurich`; without it,
+  in UTC. The usage chart shows days in the time zone of the browser.
 - Titles and summaries use the agent's own model, and their tokens count towards the daily limit. When summaries
   start is set under `app.chat` in `application.yml`.
 - Small local models sometimes make mistakes or skip a tool. A larger `OLLAMA_CHAT_MODEL` does better but is slower.

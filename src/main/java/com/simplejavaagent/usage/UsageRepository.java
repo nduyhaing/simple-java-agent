@@ -1,6 +1,7 @@
 package com.simplejavaagent.usage;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -8,6 +9,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -35,9 +37,12 @@ public class UsageRepository {
     private static final String WITHIN = " WHERE u.created_at >= :start AND u.created_at < :end ";
 
     private final JdbcClient jdbc;
+    private final ZoneId zone;
 
-    UsageRepository(JdbcClient jdbc) {
+    /** @param zone decides when a new day begins for the daily limits */
+    UsageRepository(JdbcClient jdbc, @Value("${app.time-zone}") ZoneId zone) {
         this.jdbc = jdbc;
+        this.zone = zone;
     }
 
     public void add(UUID accountId, UUID agentId, String model, Purpose purpose, long promptTokens, long completionTokens) {
@@ -54,8 +59,10 @@ public class UsageRepository {
     public long usedToday(UUID accountId) {
         return jdbc.sql("""
                 SELECT coalesce(sum(prompt_tokens + completion_tokens), 0) FROM token_usage
-                WHERE account_id = :id AND created_at >= date_trunc('day', now())
-                """).param("id", accountId).query(Long.class).single();
+                WHERE account_id = :id AND created_at >= :start
+                """)
+                .param("id", accountId).param("start", LocalDate.now(zone).atStartOfDay(zone).toOffsetDateTime())
+                .query(Long.class).single();
     }
 
     /** All days of the period, also those without any use. */

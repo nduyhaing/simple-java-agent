@@ -46,6 +46,7 @@ server:
 
 app:
   secret: ${APP_SECRET:} # Encrypts stored API keys and tokens.
+  time-zone: ${TIME_ZONE:UTC} # Daily token limits start again at midnight here.
   ollama-context-tokens: ${OLLAMA_CONTEXT_TOKENS:8192}
   chat:
     # Older messages are summed up once there are more messages or characters than this.

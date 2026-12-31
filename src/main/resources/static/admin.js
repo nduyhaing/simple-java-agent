@@ -325,7 +325,7 @@ async function showAccounts() {
       required: !account.id, hint: account.id ? 'Empty keeps the current password.' : 'At least 8 characters.',
     },
     { name: 'role', label: 'Role', type: 'select', options: [['USER', 'User'], ['ADMIN', 'Administrator']] },
-    { name: 'dailyTokenLimit', label: 'Tokens per day', type: 'number', min: 1, hint: 'Empty for no limit.' },
+    { name: 'dailyTokenLimit', label: 'Tokens per day', type: 'number', min: 1, hint: 'Empty for no limit. Starts again at midnight in the TIME_ZONE set in .env, or in UTC.' },
     { name: 'active', label: 'This person can sign in', type: 'checkbox' },
   ], account, values => save('/api/admin/accounts', account.id, values, showAccounts));
 

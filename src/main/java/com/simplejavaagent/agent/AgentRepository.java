@@ -21,11 +21,13 @@ public class AgentRepository {
     }
 
     public List<Agent> findAll() {
-        return jdbc.sql("SELECT * FROM agent ORDER BY lower(name)").query(this::map).list();
+        return jdbc.sql("SELECT * FROM agent ORDER BY lower(name)").query(AgentRepository::map).list().stream()
+                .map(this::withMcpServers).toList();
     }
 
     public Optional<Agent> find(UUID id) {
-        return jdbc.sql("SELECT * FROM agent WHERE id = :id").param("id", id).query(this::map).optional();
+        return jdbc.sql("SELECT * FROM agent WHERE id = :id").param("id", id).query(AgentRepository::map).optional()
+                .map(this::withMcpServers);
     }
 
     /** Creates the agent, or updates the one with the same id. */
@@ -59,22 +61,24 @@ public class AgentRepository {
         }
     }
 
-    private List<McpChoice> mcpServers(UUID agentId) {
-        return jdbc.sql("SELECT mcp_server_id, tools FROM agent_mcp_server WHERE agent_id = :id ORDER BY mcp_server_id")
-                .param("id", agentId)
+    /** Runs after the query for the agents, not during it: that would take two connections at once. */
+    private Agent withMcpServers(Agent agent) {
+        List<McpChoice> choices = jdbc.sql("SELECT mcp_server_id, tools FROM agent_mcp_server WHERE agent_id = :id ORDER BY mcp_server_id")
+                .param("id", agent.id())
                 .query((row, index) -> new McpChoice(row.getObject("mcp_server_id", UUID.class),
                         row.getArray("tools") == null ? null : List.of((String[]) row.getArray("tools").getArray())))
                 .list();
+        return new Agent(agent.id(), agent.name(), agent.description(), agent.instructions(), agent.active(),
+                agent.providerId(), agent.model(), agent.temperature(), agent.maxTokens(), agent.tools(), choices);
     }
 
     public void delete(UUID id) {
         jdbc.sql("DELETE FROM agent WHERE id = :id").param("id", id).update();
     }
 
-    private Agent map(ResultSet row, int index) throws SQLException {
-        UUID id = row.getObject("id", UUID.class);
+    private static Agent map(ResultSet row, int index) throws SQLException {
         return new Agent(
-                id,
+                row.getObject("id", UUID.class),
                 row.getString("name"),
                 row.getString("description"),
                 row.getString("instructions"),
@@ -84,6 +88,6 @@ public class AgentRepository {
                 row.getObject("temperature", Double.class),
                 row.getObject("max_tokens", Integer.class),
                 List.of((String[]) row.getArray("tools").getArray()),
-                mcpServers(id));
+                List.of());
     }
 }
