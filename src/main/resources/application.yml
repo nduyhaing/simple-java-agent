@@ -45,6 +45,21 @@ server:
       cookie:
         same-site: lax
 
+management: # Numbers for Prometheus, on a port of their own that needs no sign-in. Off unless METRICS_PORT is set.
+  server:
+    port: ${METRICS_PORT:-1}
+  endpoints:
+    web:
+      exposure:
+        include: prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        "[http.server.requests]": true
+        "[gen_ai.client.operation]": true
+      maximum-expected-value:
+        "[gen_ai.client.operation]": 10m
+
 app:
   secret: ${APP_SECRET:} # Encrypts stored API keys and tokens.
   time-zone: ${TIME_ZONE:UTC} # Daily token limits start again at midnight here.

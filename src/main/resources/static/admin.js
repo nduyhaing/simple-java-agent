@@ -1,5 +1,5 @@
 import { columnChart } from './chart.js';
-import { api, element, request, showForm } from './common.js';
+import { api, element, request, showAvatar, showForm } from './common.js';
 
 const content = document.getElementById('admin-content');
 const tabs = { Agents: showAgents, Models: showProviders, MCP: showMcpServers, Accounts: showAccounts, Usage: showUsage };
@@ -55,6 +55,8 @@ async function save(path, id, values, refresh) {
   await refresh();
 }
 
+let agentFilter = ''; // Stays while the page is open.
+
 async function showAgents() {
   const [agents, tools, providers, servers] = await Promise.all(
     ['agents', 'tools', 'providers', 'mcp-servers'].map(name => api('GET', `/api/admin/${name}`)));
@@ -66,6 +68,7 @@ async function showAgents() {
     { name: 'providerId', label: 'Provider', type: 'select', options: [['', 'Default'], ...providers.map(p => [p.id, p.name])] },
     { name: 'model', label: 'Model', maxLength: 200, hint: 'For Azure OpenAI, the deployment name. Empty for the default model.' },
     { name: 'temperature', label: 'Temperature (0 to 2)', type: 'number', min: 0, max: 2, step: '0.1', hint: "Empty for the model's default." },
+    { name: 'topP', label: 'Top P (0 to 1)', type: 'number', min: 0, max: 1, step: '0.05', hint: "Lower keeps to likelier words. Change this or the temperature, not both. Empty for the model's default." },
     { name: 'maxTokens', label: 'Longest answer in tokens', type: 'number', min: 1, hint: "Empty for the model's default." },
     { name: 'tools', label: 'Tools', type: 'checks', options: Object.entries(tools).map(([name, text]) => [name, `${name}: ${text}`]) },
     { name: 'mcpServers', label: 'MCP servers', type: 'checks', hint: 'With all their tools, until you choose some under MCP tools.', options: servers.map(server => [server.id, server.name]) },
@@ -82,16 +85,54 @@ async function showAgents() {
     return only ? `${server.name} (${only.length} chosen)` : server.name;
   };
 
-  page('Agents', 'Add agent', () => edit({ active: true, tools: [], mcpServers: [] }),
-    table(['Name', 'Model', 'Tools', 'Status', ''], agents.map(agent => [
-      agent.name,
+  const list = table(['Name', 'Model', 'Tools', 'Status', ''], agents.map(agent => [
+      element('div', { className: 'agent-name' }, showAvatar(agent), agent.name),
       agent.model ?? 'Default',
       [...agent.tools, ...servers.filter(server => chosen(agent, server.id)).map(server => describe(agent, server))].join(', '),
       agent.active ? 'Active' : 'Off',
       [button('Change', () => edit(agent)), button('Documents', () => showDocuments(agent)),
+        button('Picture', () => chooseAvatar(agent)),
+        ...(agent.avatar ? [button('Remove picture', async () => {
+          await api('DELETE', `/api/admin/agents/${agent.id}/avatar`);
+          await showAgents();
+        })] : []),
         ...(agent.mcpServers.length ? [button('MCP tools', () => chooseMcpTools(agent, servers))] : []),
         removeButton(agent.name, `/api/admin/agents/${agent.id}`, showAgents)],
-    ])));
+    ]));
+  const none = element('p', { textContent: 'No agent has this in its name.' });
+  const search = element('input', { type: 'search', value: agentFilter, placeholder: 'Search by name', ariaLabel: 'Search by name' });
+  const filter = () => {
+    agentFilter = search.value;
+    const wanted = agentFilter.trim().toLowerCase();
+    const rows = [...list.querySelectorAll('tbody tr')];
+    rows.forEach((row, index) => { row.hidden = !agents[index].name.toLowerCase().includes(wanted); });
+    none.hidden = rows.some(row => !row.hidden);
+  };
+  search.oninput = filter;
+  filter();
+  page('Agents', 'Add agent', () => edit({ active: true, tools: [], mcpServers: [] }), element('div', {}, search, list, none));
+}
+
+const AVATAR_SIDE = 128;
+
+/** Asks for a picture and sends the middle of it, made small. */
+function chooseAvatar(agent) {
+  const picker = element('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
+  picker.onchange = () => attempt(async () => {
+    const bitmap = await createImageBitmap(picker.files[0]).catch(() => {
+      throw new Error(`${picker.files[0].name} is not a picture that can be used.`);
+    });
+    const side = Math.min(bitmap.width, bitmap.height);
+    const canvas = element('canvas', { width: AVATAR_SIDE, height: AVATAR_SIDE });
+    const context = canvas.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, AVATAR_SIDE, AVATAR_SIDE);
+    const form = new FormData();
+    form.append('file', await new Promise(resolve => canvas.toBlob(resolve, 'image/png')), 'picture');
+    await request('PUT', `/api/admin/agents/${agent.id}/avatar`, { form });
+    await showAgents();
+  });
+  picker.click();
 }
 
 /** Lets an administrator limit an agent to some tools of its MCP servers. */

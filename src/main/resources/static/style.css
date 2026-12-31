@@ -68,6 +68,12 @@ aside footer { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; 
 .message .text p { white-space: pre-wrap; }
 .message pre { padding: .75rem; background: var(--panel); border-radius: 8px; overflow-x: auto; }
 .message code { font-size: .9em; }
+.avatar { display: inline-grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: 50%; object-fit: cover; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+img.avatar { background: none; }
+#agent-avatar { display: flex; }
+.agent-name { display: flex; align-items: center; gap: .5rem; }
+.message .agent-name { margin-bottom: .35rem; color: var(--muted); font-size: .9rem; }
+.message .avatar { width: 1.5rem; height: 1.5rem; font-size: .85rem; }
 .activity { color: var(--muted); font-size: .9rem; }
 .reactions { display: flex; gap: .25rem; }
 .reactions button { padding: .1rem .5rem; font-size: .85rem; border-color: transparent; }

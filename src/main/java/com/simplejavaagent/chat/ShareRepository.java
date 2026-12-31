@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.simplejavaagent.chat.ConversationRepository.StoredMessage;
+import com.simplejavaagent.web.Picture;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 

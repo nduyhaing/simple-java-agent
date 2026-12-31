@@ -15,11 +15,14 @@ import jakarta.validation.constraints.Size;
  * @param providerId  the service that runs its model, or null for the default one
  * @param model       the model, or null for the default one
  * @param temperature null for the model's own default
+ * @param topP        share of the likeliest words the model chooses from, or null for the model's own default
  * @param maxTokens   longest answer, or null for the model's own default
  * @param tools       names of the built-in tools it may call
+ * @param avatar      version of its picture, or null without one; only {@link AgentRepository#saveAvatar} changes it
  */
 public record Agent(UUID id, String name, String description, String instructions, boolean active, UUID providerId,
-        String model, Double temperature, Integer maxTokens, List<String> tools, List<McpChoice> mcpServers) {
+        String model, Double temperature, Double topP, Integer maxTokens, List<String> tools, List<McpChoice> mcpServers,
+        UUID avatar) {
 
     /**
      * An MCP server whose tools the agent may call.

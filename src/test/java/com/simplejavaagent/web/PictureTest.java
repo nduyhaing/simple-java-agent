@@ -1,4 +1,4 @@
-package com.simplejavaagent.chat;
+package com.simplejavaagent.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

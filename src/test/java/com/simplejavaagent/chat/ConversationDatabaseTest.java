@@ -13,6 +13,7 @@ import com.simplejavaagent.chat.ConversationRepository.Conversation;
 import com.simplejavaagent.chat.ConversationRepository.Reaction;
 import com.simplejavaagent.chat.ConversationRepository.StoredMessage;
 import com.simplejavaagent.chat.ShareRepository.Share;
+import com.simplejavaagent.web.Picture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,7 +94,7 @@ class ConversationDatabaseTest extends DatabaseTest {
 
     @Test
     void staysWhenItsAgentIsDeleted() {
-        Agent agent = new Agent(UUID.randomUUID(), "Helper", "", "Help", true, null, null, null, null, List.of(), List.of());
+        Agent agent = new Agent(UUID.randomUUID(), "Helper", "", "Help", true, null, null, null, null, null, List.of(), List.of(), null);
         agents.save(agent);
         UUID other = conversations.create(owner, agent.id(), "Other").id();
 

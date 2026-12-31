@@ -35,6 +35,7 @@ import com.simplejavaagent.tools.ToolRegistry;
 import com.simplejavaagent.usage.UsageRepository;
 import com.simplejavaagent.usage.UsageRepository.Purpose;
 import com.simplejavaagent.web.NotFoundException;
+import com.simplejavaagent.web.Picture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -97,8 +98,8 @@ class ChatServiceTest {
             new ChatService(agents, conversations, knowledge, tools, mcpServers, mcp, models, usage);
 
     private final Account account = new Account(UUID.randomUUID(), "person", null, "", Account.Role.USER, 100L, true);
-    private final Agent agent = new Agent(UUID.randomUUID(), "Helper", "", "Be kind.", true, null, null, null, null,
-            List.of(), List.of());
+    private final Agent agent = new Agent(UUID.randomUUID(), "Helper", "", "Be kind.", true, null, null, null, null, null,
+            List.of(), List.of(), null);
     private final Conversation conversation =
             new Conversation(UUID.randomUUID(), agent.id(), "Hi", OffsetDateTime.now());
     private final Turn turn = new Turn(account, agent, conversation, true, "Hi", List.of());
@@ -175,8 +176,8 @@ class ChatServiceTest {
     }
 
     private Turn turnWith(McpChoice... servers) {
-        Agent changed = new Agent(agent.id(), "Helper", "", "Be kind.", true, null, null, null, null, List.of(),
-                List.of(servers));
+        Agent changed = new Agent(agent.id(), "Helper", "", "Be kind.", true, null, null, null, null, null, List.of(),
+                List.of(servers), null);
         given(models.of(changed)).willReturn(new AgentModel("Default", "fake", model));
         return new Turn(account, changed, conversation, false, "Hi", List.of());
     }
@@ -210,8 +211,8 @@ class ChatServiceTest {
 
     @Test
     void refusesInactiveAgentsAndForeignConversations() {
-        Agent inactive = new Agent(UUID.randomUUID(), "Off", "", "x", false, null, null, null, null,
-                List.of(), List.of());
+        Agent inactive = new Agent(UUID.randomUUID(), "Off", "", "x", false, null, null, null, null, null,
+                List.of(), List.of(), null);
         given(agents.find(inactive.id())).willReturn(Optional.of(inactive));
 
         assertThatThrownBy(() -> chat.begin(account, inactive.id(), null, "Hi", List.of())).isInstanceOf(NotFoundException.class);

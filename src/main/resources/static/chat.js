@@ -1,4 +1,4 @@
-import { api, element, request, showForm, showPictures } from './common.js';
+import { api, element, request, showAvatar, showForm, showPictures } from './common.js';
 import { renderMarkdown } from './markdown.js';
 
 const find = id => document.getElementById(id);
@@ -9,6 +9,7 @@ const MAX_PICTURES = 4;
 const MAX_PICTURE_BYTES = 5_000_000;
 const MAX_PICTURE_SIDE = 1024; // Local models need far longer for larger pictures.
 
+let agents = []; // Those people can chat with.
 let conversations = [];
 let current = null; // The open conversation, or null for a new one.
 let running = null; // Stops the answer that is being written.
@@ -16,13 +17,26 @@ let attached = []; // Pictures for the next question, as { blob, url }.
 
 /** Loads agents and conversations; the open conversation stays open. */
 export async function startChat() {
-  const agents = await api('GET', '/api/agents');
+  agents = await api('GET', '/api/agents');
   const chosen = find('agent').value;
   find('agent').replaceChildren(...agents.map(agent =>
     element('option', { value: agent.id, textContent: agent.name, title: agent.description })));
   if (agents.some(agent => agent.id === chosen)) find('agent').value = chosen;
+  showAgent();
   await loadConversations();
   if (!current) open(null);
+}
+
+/** Shows the picture of the chosen agent next to its name. */
+function showAgent() {
+  const agent = agents.find(({ id }) => id === find('agent').value);
+  find('agent-avatar').replaceChildren(agent ? showAvatar(agent) : '');
+}
+
+/** Says who wrote an answer, unless the agent is gone or off. */
+function sender(agentId) {
+  const agent = agents.find(({ id }) => id === agentId);
+  return agent ? element('div', { className: 'agent-name' }, showAvatar(agent), agent.name) : '';
 }
 
 async function loadConversations() {
@@ -42,6 +56,7 @@ function showConversations() {
   find('chat-title').textContent = current?.title ?? '';
   for (const id of ['rename', 'share', 'delete']) find(id).hidden = !current;
   if (current?.agentId) find('agent').value = current.agentId;
+  showAgent();
   find('agent').disabled = Boolean(current); // A conversation keeps its agent.
 }
 
@@ -63,7 +78,7 @@ function showMessage({ id, role, content, reaction, pictures }) {
   if (role === 'USER') {
     return showQuestion(content, pictures.map(picture => `/api/pictures/${picture}`));
   }
-  return element('article', { className: 'message assistant' },
+  return element('article', { className: 'message assistant' }, sender(current.agentId),
     element('div', { className: 'text' }, renderMarkdown(content)), reactions(id, content, reaction));
 }
 
@@ -92,7 +107,7 @@ async function ask(text, pictures) {
   send.textContent = 'Stop';
   const activity = element('div', { className: 'activity', textContent: 'Thinking…' });
   const answer = element('div', { className: 'text' });
-  const article = element('article', { className: 'message assistant' }, activity, answer);
+  const article = element('article', { className: 'message assistant' }, sender(find('agent').value), activity, answer);
   messages.append(showQuestion(text, pictures.map(picture => picture.url)), article);
   messages.scrollTop = messages.scrollHeight;
 
@@ -218,6 +233,8 @@ function showAttached() {
       },
     }, element('img', { src: picture.url, alt: '' }))));
 }
+
+find('agent').onchange = showAgent;
 
 find('attach').onclick = () => find('picker').click();
 

@@ -11,6 +11,7 @@ import com.simplejavaagent.chat.ConversationRepository.StoredMessage;
 import com.simplejavaagent.chat.ShareRepository.Share;
 import com.simplejavaagent.chat.ShareRepository.SharedConversation;
 import com.simplejavaagent.web.NotFoundException;
+import com.simplejavaagent.web.Picture;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

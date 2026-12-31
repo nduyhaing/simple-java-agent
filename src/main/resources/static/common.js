@@ -5,6 +5,13 @@ export function element(tag, properties = {}, ...children) {
   return node;
 }
 
+/** Shows the picture of an agent, or the first letter of its name. The name itself is always next to it. */
+export function showAvatar({ id, name, avatar }) {
+  return avatar
+    ? element('img', { className: 'avatar', src: `/api/agents/${id}/avatar?${avatar}`, alt: '' })
+    : element('span', { className: 'avatar', textContent: [...name][0].toUpperCase(), ariaHidden: 'true' });
+}
+
 /** Shows the pictures of a question; each opens in full in a new tab. */
 export function showPictures(addresses) {
   return element('div', { className: 'pictures' }, ...addresses.map(address =>

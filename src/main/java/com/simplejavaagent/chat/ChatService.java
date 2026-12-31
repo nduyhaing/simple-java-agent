@@ -31,6 +31,7 @@ import com.simplejavaagent.tools.ToolRegistry;
 import com.simplejavaagent.usage.UsageRepository;
 import com.simplejavaagent.usage.UsageRepository.Purpose;
 import com.simplejavaagent.web.NotFoundException;
+import com.simplejavaagent.web.Picture;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;

@@ -8,7 +8,7 @@ or with OpenAI, Azure OpenAI and compatible services.
 
 ## Features
 
-- **Agents** with their own instructions, model, temperature, tools and documents.
+- **Agents** with their own picture, instructions, model, temperature, tools and documents.
 - **Models** from Ollama, OpenAI, Azure OpenAI or any service with the OpenAI API, chosen per agent.
 - **Tools**: time, calculator, weather, web pages, Wikipedia, web search and any MCP server.
 - **Knowledge** from PDF, Office, HTML and text files, web pages and typed text, found by meaning.
@@ -16,6 +16,7 @@ or with OpenAI, Azure OpenAI and compatible services.
 - **Long chats**: older messages are summed up, so the agent still remembers them. New chats get a title by themselves.
 - **Accounts** with an administrator and a user role, private chats and daily token limits; they can be turned off.
 - **Administration** of agents, models, MCP servers and accounts, with a chart of the tokens used in any period.
+- **Monitoring** with Prometheus and Grafana, if you turn it on.
 
 ## Getting started
 
@@ -45,7 +46,8 @@ Normally only this computer can open the app. To let others use it over HTTPS:
    HTTPS_HOST=192.168.1.20
    ```
 
-   With daily [backups](#backups), use one line for both: `COMPOSE_PROFILES=backup,https`.
+   With daily [backups](#backups), use one line for both: `COMPOSE_PROFILES=backup,https`. The same goes for
+   [monitoring](#monitoring).
 
 3. Run `start.ps1` again. This starts [Caddy](https://caddyserver.com) in front of the app, on ports 80 and 443. Set
    `HTTP_PORT` and `HTTPS_PORT` if they are taken. The firewall of this computer must let both in.
@@ -75,6 +77,19 @@ breaks. `docker compose logs backup` shows whether it works.
 `restore.ps1` replaces everything with what is in the file. It asks first, saves the current state, and changes nothing
 if the file is damaged. The app is not available for a moment. On a new computer, put your old `.env` in the folder
 before you restore: without its `APP_SECRET`, API keys and tokens have to be entered again.
+
+### Monitoring
+
+Add `COMPOSE_PROFILES=monitoring` to `.env`, run `start.ps1` and open <http://localhost:5093>. Grafana then shows, for
+the last 30 days, whether the app runs, how often models are asked, fail and how long they take, tokens, requests of
+browsers, memory and database connections. Chats and names of people are not in there.
+Counts are close estimates; **Admin > Usage** has the exact tokens.
+
+The page needs no sign-in, but opens on this computer only, and nobody can change anything in it. The numbers come from
+the app at `/actuator/prometheus` on port 8081, which only the other containers reach. Grafana and Prometheus are a
+download of about 2.5 GB and need about 500 MB of memory. To change the page, edit `monitoring/app.json`.
+
+To stop, run `docker compose down`, remove the line from `.env`, and run `start.ps1`.
 
 ### Other model providers
 

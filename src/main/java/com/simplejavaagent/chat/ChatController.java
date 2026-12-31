@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.simplejavaagent.account.Account;
 import com.simplejavaagent.chat.ChatService.Turn;
+import com.simplejavaagent.web.Picture;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
@@ -25,10 +26,11 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 class ChatController {
 
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
+    private static final int MAX_PICTURES = 4;
 
     /** Give {@code agentId} to start a conversation, or {@code conversationId} to continue one. */
     record ChatRequest(UUID agentId, UUID conversationId, @NotBlank @Size(max = 20_000) String message,
-            @Size(max = Picture.MAX_PER_QUESTION) List<MultipartFile> pictures) {
+            @Size(max = MAX_PICTURES) List<MultipartFile> pictures) {
 
         @AssertTrue(message = "agentId or conversationId is required")
         boolean isTargetGiven() {

@@ -25,6 +25,10 @@ $services = docker compose config --services
 if ($services -contains 'backup') {
     Write-Host 'The database is saved once a day. To see when: docker compose logs backup'
 }
+if ($services -contains 'grafana') {
+    $grafana = (docker compose port grafana 3000).Split(':')[-1]
+    Write-Host "See how the app is doing at http://localhost:$grafana"
+}
 if ($services -contains 'https') {
     Write-Host 'Other computers can use the app too, at the HTTPS_HOST set in .env.'
 }

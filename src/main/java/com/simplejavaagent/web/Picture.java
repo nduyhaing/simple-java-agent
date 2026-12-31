@@ -1,18 +1,17 @@
-package com.simplejavaagent.chat;
+package com.simplejavaagent.web;
 
 import java.nio.charset.StandardCharsets;
 
 /**
- * A picture attached to a question.
+ * A picture that someone sent.
  *
  * @param type found from the content, never taken from the browser
  */
-record Picture(String type, byte[] data) {
+public record Picture(String type, byte[] data) {
 
-    static final int MAX_BYTES = 5_000_000;
-    static final int MAX_PER_QUESTION = 4;
+    public static final int MAX_BYTES = 5_000_000;
 
-    static Picture of(byte[] data) {
+    public static Picture of(byte[] data) {
         if (data.length > MAX_BYTES) {
             throw new IllegalArgumentException("A picture can have up to 5 MB");
         }
@@ -29,6 +28,6 @@ record Picture(String type, byte[] data) {
         if (start.startsWith("RIFF") && start.endsWith("WEBP")) {
             return new Picture("image/webp", data);
         }
-        throw new IllegalArgumentException("Only PNG, JPEG, WebP and GIF pictures can be attached");
+        throw new IllegalArgumentException("Only PNG, JPEG, WebP and GIF pictures can be used");
     }
 }

@@ -48,8 +48,8 @@ class ConversationKeeperTest {
     private final ConversationKeeper keeper = new ConversationKeeper(conversations, models, usage, 6, 1000, 3);
 
     private final Account account = new Account(UUID.randomUUID(), "person", null, "", Account.Role.USER, null, true);
-    private final Agent agent = new Agent(UUID.randomUUID(), "Helper", "", "Be kind.", true, null, null, null, null,
-            List.of(), List.of());
+    private final Agent agent = new Agent(UUID.randomUUID(), "Helper", "", "Be kind.", true, null, null, null, null, null,
+            List.of(), List.of(), null);
     private final Conversation conversation =
             new Conversation(UUID.randomUUID(), agent.id(), "What is a cat", OffsetDateTime.now());
     private final Turn turn = new Turn(account, agent, conversation, true, "What is a cat", List.of());
