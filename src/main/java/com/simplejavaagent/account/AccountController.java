@@ -63,11 +63,14 @@ class AccountController {
     private final AccountRepository accounts;
     private final PasswordEncoder passwords;
     private final SessionRegistry sessions;
+    private final SignInLimit signIns;
 
-    AccountController(AccountRepository accounts, PasswordEncoder passwords, SessionRegistry sessions) {
+    AccountController(AccountRepository accounts, PasswordEncoder passwords, SessionRegistry sessions,
+            SignInLimit signIns) {
         this.accounts = accounts;
         this.passwords = passwords;
         this.sessions = sessions;
+        this.signIns = signIns;
     }
 
     /** Tells the page whether to show the setup form, the sign-in form or the app. */
@@ -115,6 +118,9 @@ class AccountController {
         Account changed = request.toAccount(id,
                 request.password() == null ? current.passwordHash() : passwords.encode(request.password()));
         accounts.update(changed);
+        if (request.password() != null) {
+            signIns.clear(changed.name()); // The person may have tried in vain before asking for a new password.
+        }
         signOut(changed); // Sessions hold a copy of the account, so the person signs in again to get the new one.
         return AccountView.of(changed);
     }

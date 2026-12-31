@@ -118,8 +118,10 @@ on port 5092.
 
 ## Good to know
 
-- The app serves plain HTTP to this computer only. Put it behind HTTPS, and limit sign-in attempts there, before
-  opening it to a network.
+- The app serves plain HTTP to this computer only. Put it behind HTTPS before opening it to a network.
+- After 5 wrong passwords in a row, nobody can sign in with that name for 15 minutes. People who are signed in stay
+  signed in. An administrator can end the wait by setting a new password, and so does a restart of the app. To change
+  the numbers, see `app.sign-in` in `application.yml`.
 - API keys and tokens are stored encrypted with `APP_SECRET` and never sent back to the browser.
 - The weather tool sends the city name to [Open-Meteo](https://open-meteo.com), which is free for non-commercial use.
 - For an MCP server on this computer, use `http://host.docker.internal:<port>/mcp`. Connect only servers you trust.

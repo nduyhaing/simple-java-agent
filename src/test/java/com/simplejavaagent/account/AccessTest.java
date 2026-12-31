@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -30,6 +31,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(AccountController.class)
 @Import(SecurityConfig.class)
@@ -91,6 +93,34 @@ class AccessTest {
 
         mvc.perform(post("/api/login").param("username", "person").param("password", "right password").with(csrf()))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void guessingPasswordsStopsAfterFiveTries() throws Exception {
+        Account guessed = new Account(UUID.randomUUID(), "guessed", null, passwords.encode("right password"), Role.USER,
+                null, true);
+        given(accounts.findByName(anyString())).willReturn(Optional.of(guessed));
+        given(accounts.find(guessed.id())).willReturn(Optional.of(guessed));
+        given(accounts.findByName("nobody")).willReturn(Optional.empty());
+
+        for (String name : List.of("guessed", "nobody")) { // The answers do not tell which name exists.
+            for (int i = 0; i < 5; i++) {
+                signIn(name, "wrong password").andExpect(status().isUnauthorized());
+            }
+            signIn(" " + name.toUpperCase() + " ", "right password").andExpect(status().isTooManyRequests())
+                    .andExpect(header().exists("Retry-After"))
+                    .andExpect(jsonPath("$.detail").value("Too many wrong passwords. Try again in 15 minutes"));
+        }
+
+        mvc.perform(put("/api/admin/accounts/{id}", guessed.id()).with(user(admin)).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"name": "guessed", "password": "new password", "role": "USER", "active": true}"""))
+                .andExpect(status().isOk());
+        signIn("guessed", "right password").andExpect(status().isNoContent());
+    }
+
+    private ResultActions signIn(String name, String password) throws Exception {
+        return mvc.perform(post("/api/login").param("username", name).param("password", password).with(csrf()));
     }
 
     private Account withPassword(boolean active) {
