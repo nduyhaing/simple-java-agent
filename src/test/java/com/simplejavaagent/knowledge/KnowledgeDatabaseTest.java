@@ -2,6 +2,8 @@ package com.simplejavaagent.knowledge;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.verify;
 
 import java.util.List;
 import java.util.stream.IntStream;
@@ -36,6 +38,7 @@ class KnowledgeDatabaseTest extends DatabaseTest {
         assertThat(documents.content(animals.id())).isEmpty();
         assertThat(knowledge.search(assistant(), "c?")).extracting(Passage::text)
                 .containsExactlyInAnyOrder("cats sleep", "clover is green");
+        verify(embedding).embed(startsWith("Instruct: ")); // The default model is from Qwen.
         documents.update(plants.id(), "Plants", false);
         assertThat(knowledge.search(assistant(), "c?")).extracting(Passage::document).containsExactly("Animals");
     }

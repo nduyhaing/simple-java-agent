@@ -57,4 +57,4 @@ app:
     check-every: 2s # Looks for documents that wait to be read.
     passage-tokens: 400
     max-passages: 4
-    min-similarity: 0.4 # 0 to 1. Lower finds more, but less relevant, passages.
+    min-similarity: 0.35 # 0 to 1. Lower finds more, but less relevant, passages.

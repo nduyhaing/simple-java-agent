@@ -29,6 +29,9 @@ public class KnowledgeService {
     private static final String POSITION = "position";
     /** Passages sent to the embedding model at once. Local models do one request at a time, and chats need it too. */
     private static final int BATCH = 4;
+    /** Qwen models find more when a question, but not a passage, comes with this. */
+    private static final String QWEN_INSTRUCTION =
+            "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:";
 
     /** @param similarity to the question, from 0 to 1 */
     public record Passage(String document, String text, double similarity) {
@@ -43,11 +46,13 @@ public class KnowledgeService {
     private final String selectPassages;
     private final int maxPassages;
     private final double minSimilarity;
+    private final String instruction;
 
     KnowledgeService(DocumentRepository documents, JdbcClient jdbc, VectorStore vectors,
             @Value("${spring.ai.vectorstore.pgvector.table-name}") String table,
             @Value("${app.knowledge.max-passages}") int maxPassages,
-            @Value("${app.knowledge.min-similarity}") double minSimilarity) {
+            @Value("${app.knowledge.min-similarity}") double minSimilarity,
+            @Value("${spring.ai.ollama.embedding.model:}") String ollamaModel) {
         this.documents = documents;
         this.jdbc = jdbc;
         this.vectors = vectors;
@@ -58,6 +63,7 @@ public class KnowledgeService {
                 FROM\s""" + table;
         this.maxPassages = maxPassages;
         this.minSimilarity = minSimilarity;
+        this.instruction = ollamaModel.contains("qwen3-embedding") ? QWEN_INSTRUCTION : "";
     }
 
     /** Finds the passages of the agent's active documents that fit the question best. */
@@ -68,7 +74,7 @@ public class KnowledgeService {
             return List.of(); // Saves a call to the embedding model.
         }
         return vectors.similaritySearch(SearchRequest.builder()
-                        .query(question)
+                        .query(instruction + question)
                         .topK(maxPassages)
                         .similarityThreshold(minSimilarity)
                         .filterExpression(new FilterExpressionBuilder()

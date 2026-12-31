@@ -59,7 +59,7 @@ public abstract class DatabaseTest {
     private HikariDataSource connections;
 
     @MockitoBean
-    private EmbeddingModel embedding;
+    protected EmbeddingModel embedding;
 
     @BeforeAll
     static void skipWithoutDatabase() {
@@ -73,7 +73,10 @@ public abstract class DatabaseTest {
         }
         jdbc.sql("DELETE FROM agent WHERE name <> 'Assistant'").update();
         jdbc.sql("DELETE FROM mcp_server WHERE name <> 'Web tools'").update();
-        given(embedding.embed(anyString())).willAnswer(call -> vector(call.getArgument(0)));
+        given(embedding.embed(anyString())).willAnswer(call -> {
+            String question = call.getArgument(0);
+            return vector(question.substring(question.lastIndexOf("Query:") + "Query:".length()));
+        });
         given(embedding.embed(anyList(), any(), any())).willAnswer(call ->
                 call.<List<Document>>getArgument(0).stream().map(document -> vector(document.getText())).toList());
     }
