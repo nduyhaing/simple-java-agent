@@ -77,6 +77,44 @@ services:
       timeout: 3s
       retries: 20
 
+  # Saves the database once a day. Runs only with COMPOSE_PROFILES=backup in .env.
+  backup:
+    image: pgvector/pgvector:0.8.2-pg17-trixie # As db, so that both have the same version.
+    profiles: [backup]
+    restart: unless-stopped
+    init: true
+    stop_signal: SIGTERM # The one of the image would wait for the end of the sleep.
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: agent
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TIME_ZONE:-UTC}
+      BACKUPS_KEPT: ${BACKUPS_KEPT:-14}
+    volumes:
+      - ${BACKUP_FOLDER:-./backups}:/backups
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        # Looks at the age of the last file, not at the clock: a computer that was off catches up.
+        while true; do
+          if [ -z "$$(find /backups -maxdepth 1 -name 'auto-*.dump' -mmin -1435)" ]; then
+            file="/backups/auto-$$(date +%Y-%m-%d-%H%M%S).dump"
+            if pg_dump --format custom --file "$$file.part" agent && pg_restore --list "$$file.part" > /dev/null \
+                && mv "$$file.part" "$$file"; then
+              echo "Saved $$file"
+              # Only after a success, and only files from here.
+              find /backups -maxdepth 1 -name 'auto-*.dump' | sort -r | tail -n "+$$((BACKUPS_KEPT + 1))" | xargs -r rm --
+            else
+              echo "The backup failed. Trying again in 10 minutes" >&2
+              rm -f "$$file.part"
+            fi
+          fi
+          sleep 600
+        done
+
 volumes:
   db-data:
   https-data:

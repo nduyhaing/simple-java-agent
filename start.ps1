@@ -21,6 +21,10 @@ if ($LASTEXITCODE -ne 0) { throw 'The app did not start. See: docker compose log
 
 $port = (docker compose port app 8080).Split(':')[-1]
 Write-Host "Open http://localhost:$port"
-if ((docker compose config --services) -contains 'https') {
+$services = docker compose config --services
+if ($services -contains 'backup') {
+    Write-Host 'The database is saved once a day. To see when: docker compose logs backup'
+}
+if ($services -contains 'https') {
     Write-Host 'Other computers can use the app too, at the HTTPS_HOST set in .env.'
 }

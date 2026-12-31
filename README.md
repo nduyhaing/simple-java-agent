@@ -45,6 +45,8 @@ Normally only this computer can open the app. To let others use it over HTTPS:
    HTTPS_HOST=192.168.1.20
    ```
 
+   With daily [backups](#backups), use one line for both: `COMPOSE_PROFILES=backup,https`.
+
 3. Run `start.ps1` again. This starts [Caddy](https://caddyserver.com) in front of the app, on ports 80 and 443. Set
    `HTTP_PORT` and `HTTPS_PORT` if they are taken. The firewall of this computer must let both in.
 
@@ -53,7 +55,7 @@ the internet can reach ports 80 and 443. For IP addresses and names inside your 
 certificate. Browsers warn about it until each computer trusts its authority. Get the file for that with
 `docker compose cp https:/data/caddy/pki/authorities/local/root.crt .` and add it to the trusted root certificates.
 
-To stop, run `docker compose down`, remove the lines from `.env`, and run `start.ps1`.
+To stop, run `docker compose down`, remove these lines from `.env`, and run `start.ps1`.
 
 ### Backups
 
@@ -63,8 +65,12 @@ To stop, run `docker compose down`, remove the lines from `.env`, and run `start
 ```
 
 `backup.ps1` saves accounts, agents, chats and documents in one file in `backups`, or in another `-Folder`, while the
-app keeps running. Nothing runs it by itself, so do it regularly and before updates. Copy the files to another place,
-and keep them private: they contain all chats.
+app keeps running. Run it before updates. Copy the files to another place, and keep them private: they contain all chats.
+
+To save the database once a day, add `COMPOSE_PROFILES=backup` to `.env` and run `start.ps1`. The files are called
+`auto-...dump`, and the latest 14 are kept; your own backups are never deleted. This works while Docker runs, and
+catches up after the computer was off. `BACKUP_FOLDER` can name a folder on another disk, which also helps when this one
+breaks. `docker compose logs backup` shows whether it works.
 
 `restore.ps1` replaces everything with what is in the file. It asks first, saves the current state, and changes nothing
 if the file is damaged. The app is not available for a moment. On a new computer, put your old `.env` in the folder
