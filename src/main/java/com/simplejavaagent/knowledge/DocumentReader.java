@@ -9,6 +9,7 @@ import com.simplejavaagent.knowledge.PublicWeb.Page;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.reader.ExtractedTextFormatter;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,12 +26,14 @@ class DocumentReader {
 
     private final DocumentRepository documents;
     private final PublicWeb web;
+    private final int passageTokens;
     private final TokenTextSplitter splitter;
 
     DocumentReader(DocumentRepository documents, PublicWeb web,
             @Value("${app.knowledge.passage-tokens}") int passageTokens) {
         this.documents = documents;
         this.web = web;
+        this.passageTokens = passageTokens;
         this.splitter = TokenTextSplitter.builder().withChunkSize(passageTokens).build();
     }
 
@@ -38,7 +41,7 @@ class DocumentReader {
     Text read(StoredDocument document) throws IOException {
         Text text = switch (document.source()) {
             case WEB_PAGE -> readPage(web.get(document.address()));
-            case FILE -> new Text("", split(tika(content(document))));
+            case FILE -> new Text("", readFile(content(document)));
             case TEXT -> new Text("", split(new String(content(document), StandardCharsets.UTF_8)));
         };
         if (text.passages().isEmpty()) {
@@ -49,7 +52,7 @@ class DocumentReader {
 
     private Text readPage(Page page) throws IOException {
         if (!page.type().equals("text/html") && !page.type().equals("application/xhtml+xml")) {
-            return new Text("", split(tika(page.content()))); // Such as a PDF file.
+            return new Text("", readFile(page.content())); // Such as a PDF file.
         }
         String charset = page.charset() == null ? null : page.charset().name(); // Null: ask the page itself.
         var html = Jsoup.parse(new ByteArrayInputStream(page.content()), charset, page.address().toString());
@@ -66,12 +69,17 @@ class DocumentReader {
                 .orElseThrow(() -> new IOException("The original is no longer here. Add the document again"));
     }
 
-    private static String tika(byte[] content) throws IOException {
+    private List<String> readFile(byte[] content) throws IOException {
         try {
+            if (Workbook.isExcel(content)) {
+                Workbook workbook = new Workbook();
+                new TikaDocumentReader(new ByteArrayResource(content), workbook, ExtractedTextFormatter.defaults()).get();
+                return workbook.passages(passageTokens, this::split);
+            }
             StringBuilder text = new StringBuilder();
             new TikaDocumentReader(new ByteArrayResource(content)).get()
                     .forEach(part -> text.append(part.getText()).append('\n'));
-            return text.toString();
+            return split(text.toString());
         } catch (RuntimeException e) {
             throw new IOException("The file is damaged, protected or of an unknown kind", e);
         }

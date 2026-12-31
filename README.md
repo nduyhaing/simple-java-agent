@@ -130,6 +130,8 @@ on port 5092.
   or more. The web page shrinks large ones to 1024 pixels first, so very small print may get lost.
 - Without a graphics card, reading documents takes about 3 seconds per passage, roughly half a page. Agents can use
   a new document once it is ready.
+- Long Excel tables are split, and each passage repeats the names of the sheet and the columns. The names must be in the
+  first full row; titles above them are fine.
 - Files are not kept once they have been read, only their passages. PDF files that are just scanned pictures have no
   text to read.
 - Daily token limits start again at midnight in the `TIME_ZONE` set in `.env`, for example `Europe/Zurich`; without it,
