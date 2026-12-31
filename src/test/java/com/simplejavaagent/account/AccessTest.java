@@ -71,6 +71,14 @@ class AccessTest {
     }
 
     @Test
+    void asksBrowsersToStayWithHttpsForThisNameOnly() throws Exception {
+        mvc.perform(get("/api/session").secure(true)).andExpect(header().exists("Strict-Transport-Security"))
+                .andExpect(header().string("Strict-Transport-Security", Matchers.not(Matchers.containsString("includeSubDomains"))));
+        mvc.perform(get("/api/session"))
+                .andExpect(header().doesNotExist("Strict-Transport-Security"));
+    }
+
+    @Test
     void changesNeedACsrfToken() throws Exception {
         mvc.perform(delete("/api/admin/accounts/{id}", person.id()).with(user(admin)))
                 .andExpect(status().isForbidden());

@@ -58,7 +58,10 @@ class SecurityConfig {
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .csrf(csrf -> csrf.spa())
-                .headers(headers -> headers.contentSecurityPolicy(policy -> policy.policyDirectives(
+                .headers(headers -> headers
+                        // Other sites under the same domain may not have HTTPS.
+                        .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(false))
+                        .contentSecurityPolicy(policy -> policy.policyDirectives(
                         "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")))
                 .sessionManagement(session -> session
                         .maximumSessions(-1)

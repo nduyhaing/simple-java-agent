@@ -38,6 +38,7 @@ spring:
 
 server:
   port: ${PORT:5090}
+  forward-headers-strategy: native # Behind HTTPS, cookies are marked as secure.
   servlet:
     session:
       timeout: 12h

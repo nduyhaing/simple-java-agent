@@ -33,6 +33,28 @@ Then open <http://localhost:5090> and create the administrator account. There is
 If Windows blocks the script, run `powershell -ExecutionPolicy Bypass -File .\start.ps1`.
 `docker compose down` stops the app and keeps your data; adding `--volumes` deletes the data too.
 
+### Use from other computers
+
+Normally only this computer can open the app. To let others use it over HTTPS:
+
+1. Start the app and create the administrator account first. Until then, whoever opens the page can do it.
+2. Add these lines to `.env`, with the name or IP address that people will type in the browser:
+
+   ```
+   COMPOSE_PROFILES=https
+   HTTPS_HOST=192.168.1.20
+   ```
+
+3. Run `start.ps1` again. This starts [Caddy](https://caddyserver.com) in front of the app, on ports 80 and 443. Set
+   `HTTP_PORT` and `HTTPS_PORT` if they are taken. The firewall of this computer must let both in.
+
+A public name such as `agent.example.com` gets a certificate from Let's Encrypt, if the name leads to this computer and
+the internet can reach ports 80 and 443. For IP addresses and names inside your network, Caddy makes its own
+certificate. Browsers warn about it until each computer trusts its authority. Get the file for that with
+`docker compose cp https:/data/caddy/pki/authorities/local/root.crt .` and add it to the trusted root certificates.
+
+To stop, run `docker compose down`, remove the lines from `.env`, and run `start.ps1`.
+
 ### Backups
 
 ```powershell
@@ -133,7 +155,7 @@ on port 5092.
 
 ## Good to know
 
-- The app serves plain HTTP to this computer only. Put it behind HTTPS before opening it to a network.
+- The app itself serves plain HTTP to this computer only. Other computers need [HTTPS](#use-from-other-computers).
 - After 5 wrong passwords in a row, nobody can sign in with that name for 15 minutes. People who are signed in stay
   signed in. An administrator can end the wait by setting a new password, and so does a restart of the app. To change
   the numbers, see `app.sign-in` in `application.yml`.

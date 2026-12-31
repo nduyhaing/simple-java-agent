@@ -23,6 +23,30 @@ services:
       retries: 20
       start_period: 60s
 
+  # Lets other computers use the app. Runs only with COMPOSE_PROFILES=https in .env.
+  https:
+    image: caddy:2.11.9-alpine
+    profiles: [https]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}"
+      - "${HTTP_PORT:-80}:${HTTP_PORT:-80}" # Leads to HTTPS, and proves to Let's Encrypt who owns the name.
+    environment:
+      HTTPS_HOST: ${HTTPS_HOST:-localhost}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+      HTTP_PORT: ${HTTP_PORT:-80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - https-data:/data # Certificates.
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "${HTTPS_PORT:-443}"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
   # No port is open to this computer: only the app reaches it, so it needs no sign-in.
   mcp-server:
     build: mcp-server
@@ -55,3 +79,4 @@ services:
 
 volumes:
   db-data:
+  https-data:

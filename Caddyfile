@@ -1,0 +1,12 @@
+# Serves the app over HTTPS; see "Use from other computers" in README.md.
+# Caddy gets a certificate from Let's Encrypt for a public name, and makes its own for other names and IP addresses.
+{
+	admin off
+	skip_install_trust
+	http_port {$HTTP_PORT}
+	default_sni {$HTTPS_HOST} # Browsers do not say which site they want when they open an IP address.
+}
+
+https://{$HTTPS_HOST}:{$HTTPS_PORT} {
+	reverse_proxy app:8080
+}
