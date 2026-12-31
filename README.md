@@ -15,7 +15,7 @@ or with OpenAI, Azure OpenAI and compatible services.
 - **Chat** with streamed answers, pictures, history, reactions and share links that expire.
 - **Long chats**: older messages are summed up, so the agent still remembers them. New chats get a title by themselves.
 - **Accounts** with an administrator and a user role, private chats and daily token limits; they can be turned off.
-- **Administration** of agents, models, MCP servers, accounts and token usage.
+- **Administration** of agents, models, MCP servers and accounts, with a chart of the tokens used in any period.
 
 ## Getting started
 

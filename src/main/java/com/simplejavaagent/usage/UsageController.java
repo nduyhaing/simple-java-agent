@@ -1,11 +1,12 @@
 package com.simplejavaagent.usage;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import com.simplejavaagent.usage.UsageRepository.Day;
 import com.simplejavaagent.usage.UsageRepository.Total;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.format.annotation.DateTimeFormat.ISO;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,8 +23,12 @@ class UsageController {
         this.usage = usage;
     }
 
+    /** @param zone name of the time zone that decides when a day begins */
     @GetMapping("/api/admin/usage")
-    Report report(@RequestParam(defaultValue = "30") @Min(1) @Max(365) int days) {
-        return new Report(usage.byDay(days), usage.byAgent(days), usage.byAccount(days), usage.byModel(days));
+    Report report(@RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "UTC") String zone) {
+        Period period = Period.of(from, to, zone);
+        return new Report(usage.byDay(period), usage.byAgent(period), usage.byAccount(period), usage.byModel(period));
     }
 }

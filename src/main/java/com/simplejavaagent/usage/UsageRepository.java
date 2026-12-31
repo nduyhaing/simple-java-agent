@@ -2,7 +2,11 @@ package com.simplejavaagent.usage;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -17,14 +21,18 @@ public class UsageRepository {
     public record Total(String name, long replies, long promptTokens, long completionTokens) {
     }
 
-    public record Day(LocalDate day, long tokens) {
+    public record Day(LocalDate day, long replies, long promptTokens, long completionTokens) {
+    }
+
+    private record Bucket(int number, long replies, long promptTokens, long completionTokens) {
     }
 
     private static final String TOTALS = """
-            count(*) FILTER (WHERE purpose = 'ANSWER') AS replies, sum(prompt_tokens) AS prompt_tokens, sum(completion_tokens) AS completion_tokens
+            count(*) FILTER (WHERE purpose = 'ANSWER') AS replies,
+            sum(prompt_tokens) AS prompt_tokens, sum(completion_tokens) AS completion_tokens
             FROM token_usage u
             """;
-    private static final String SINCE = " WHERE u.created_at >= now() - make_interval(days => :days) ";
+    private static final String WITHIN = " WHERE u.created_at >= :start AND u.created_at < :end ";
 
     private final JdbcClient jdbc;
 
@@ -50,28 +58,38 @@ public class UsageRepository {
                 """).param("id", accountId).query(Long.class).single();
     }
 
-    List<Day> byDay(int days) {
-        return jdbc.sql("SELECT created_at::date AS day, sum(prompt_tokens + completion_tokens) AS tokens "
-                + "FROM token_usage u" + SINCE + "GROUP BY 1 ORDER BY 1")
-                .param("days", days).query(Day.class).list();
+    /** All days of the period, also those without any use. */
+    List<Day> byDay(Period period) {
+        List<LocalDate> days = period.days();
+        // The database gets the start of each day, because it does not know all names of time zones.
+        String starts = days.stream().map(day -> period.startOf(day).toString())
+                .collect(Collectors.joining(",", "{", "}"));
+        Map<Integer, Bucket> buckets = jdbc.sql("SELECT width_bucket(u.created_at, CAST(:starts AS timestamptz[])) AS number, "
+                        + TOTALS + WITHIN + "GROUP BY 1")
+                .param("starts", starts).param("start", period.start()).param("end", period.end())
+                .query(Bucket.class).list().stream().collect(Collectors.toMap(Bucket::number, Function.identity()));
+        return IntStream.range(0, days.size()).mapToObj(index -> {
+            Bucket used = buckets.getOrDefault(index + 1, new Bucket(index + 1, 0, 0, 0));
+            return new Day(days.get(index), used.replies(), used.promptTokens(), used.completionTokens());
+        }).toList();
     }
 
-    List<Total> byAgent(int days) {
+    List<Total> byAgent(Period period) {
         return totals("SELECT coalesce(a.name, '(deleted)') AS name, " + TOTALS
-                + "LEFT JOIN agent a ON a.id = u.agent_id" + SINCE + "GROUP BY u.agent_id, a.name", days);
+                + "LEFT JOIN agent a ON a.id = u.agent_id" + WITHIN + "GROUP BY u.agent_id, a.name", period);
     }
 
-    List<Total> byAccount(int days) {
+    List<Total> byAccount(Period period) {
         return totals("SELECT coalesce(a.name, '(deleted)') AS name, " + TOTALS
-                + "LEFT JOIN account a ON a.id = u.account_id" + SINCE + "GROUP BY u.account_id, a.name", days);
+                + "LEFT JOIN account a ON a.id = u.account_id" + WITHIN + "GROUP BY u.account_id, a.name", period);
     }
 
-    List<Total> byModel(int days) {
-        return totals("SELECT u.model AS name, " + TOTALS + SINCE + "GROUP BY u.model", days);
+    List<Total> byModel(Period period) {
+        return totals("SELECT u.model AS name, " + TOTALS + WITHIN + "GROUP BY u.model", period);
     }
 
-    private List<Total> totals(String sql, int days) {
+    private List<Total> totals(String sql, Period period) {
         return jdbc.sql(sql + " ORDER BY sum(prompt_tokens + completion_tokens) DESC LIMIT 50")
-                .param("days", days).query(Total.class).list();
+                .param("start", period.start()).param("end", period.end()).query(Total.class).list();
     }
 }

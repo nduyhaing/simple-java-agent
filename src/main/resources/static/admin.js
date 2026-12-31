@@ -1,3 +1,4 @@
+import { columnChart } from './chart.js';
 import { api, element, request, showForm } from './common.js';
 
 const content = document.getElementById('admin-content');
@@ -338,14 +339,88 @@ async function showAccounts() {
     ]))));
 }
 
+let usageRange = { preset: '30' }; // Stays chosen while the page is open.
+
 async function showUsage() {
-  const usage = await api('GET', '/api/admin/usage?days=30');
+  const presets = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month'],
+    ['last-month', 'Last month'], ['own', 'Own range']];
+  const preset = element('select', { ariaLabel: 'Period' },
+    ...presets.map(([value, textContent]) => element('option', { value, textContent })));
+  preset.value = usageRange.preset;
+  const from = element('input', { type: 'date', ariaLabel: 'First day' });
+  const to = element('input', { type: 'date', ariaLabel: 'Last day' });
+  const own = element('span', { className: 'range' }, from, ' to ', to);
+  const report = element('div');
+  let latest = 0;
+
+  const refresh = async () => {
+    if (preset.value !== 'own') [from.value, to.value] = presetDays(preset.value);
+    usageRange = { preset: preset.value, from: from.value, to: to.value };
+    own.hidden = preset.value !== 'own';
+    if (!from.value || !to.value) return; // Someone is still typing a date.
+    const number = ++latest;
+    report.classList.add('loading');
+    try {
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const usage = await api('GET', `/api/admin/usage?${new URLSearchParams({ from: from.value, to: to.value, zone })}`);
+      if (number === latest) report.replaceChildren(...usageReport(usage));
+    } finally {
+      if (number === latest) report.classList.remove('loading');
+    }
+  };
+  if (usageRange.preset === 'own') [from.value, to.value] = [usageRange.from, usageRange.to];
+  preset.onchange = from.onchange = to.onchange = () => attempt(refresh);
+
+  content.replaceChildren(element('div', { className: 'heading' }, element('h2', { textContent: 'Tokens used' })),
+    element('div', { className: 'filters' }, preset, own), report);
+  await refresh();
+}
+
+/** First and last day as the date fields want them, in local time. */
+function presetDays(preset) {
+  const text = date => [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map(part => String(part).padStart(2, '0')).join('-');
+  const now = new Date();
+  const day = (months, date) => text(new Date(now.getFullYear(), now.getMonth() + months, date));
+  if (preset === 'month') return [day(0, 1), text(now)];
+  if (preset === 'last-month') return [day(-1, 1), day(0, 0)];
+  return [day(0, now.getDate() - Number(preset) + 1), text(now)];
+}
+
+function usageReport(usage) {
+  const number = value => value.toLocaleString();
+  const sum = (days, name) => days.reduce((total, day) => total + day[name], 0);
+  const read = sum(usage.days, 'promptTokens');
+  const written = sum(usage.days, 'completionTokens');
+  const tile = (label, value) => element('div', { className: 'tile' },
+    element('small', { textContent: label }), element('strong', { textContent: number(value) }));
+  const tiles = element('div', { className: 'tiles' }, tile('Tokens', read + written), tile('Tokens read', read),
+    tile('Tokens written', written), tile('Answers', sum(usage.days, 'replies')));
+  if (!read && !written) return [tiles, element('p', { textContent: 'Nothing was used in this period.' })];
+
+  const date = (day, options) => new Date(`${day}T00:00`).toLocaleDateString(undefined, options);
+  const short = { day: 'numeric', month: 'short' };
+  const long = { ...short, year: 'numeric' };
+  // Columns of single days get too thin after about three months.
+  const weekly = usage.days.length > 92;
+  const groups = weekly
+    ? Array.from({ length: Math.ceil(usage.days.length / 7) }, (_, week) => usage.days.slice(week * 7, week * 7 + 7))
+    : usage.days.map(day => [day]);
+  const columns = groups.map(days => ({
+    label: date(days[0].day, short),
+    title: days.length > 1 ? `${date(days[0].day, long)} to ${date(days.at(-1).day, long)}` : date(days[0].day, { weekday: 'short', ...long }),
+    values: [sum(days, 'promptTokens'), sum(days, 'completionTokens')],
+  }));
+  const chart = columnChart(`Tokens per ${weekly ? 'week' : 'day'}`,
+    [{ name: 'Tokens read', color: 'series-1' }, { name: 'Tokens written', color: 'series-2' }], columns);
+
   const totals = (title, rows) => [element('h3', { textContent: title }),
     table(['Name', 'Answers', 'Tokens read', 'Tokens written'], rows.map(row =>
-      [row.name, ...[row.replies, row.promptTokens, row.completionTokens].map(number => number.toLocaleString())]))];
-
-  content.replaceChildren(element('h2', { textContent: 'Tokens used in the last 30 days' }),
+      [row.name, ...[row.replies, row.promptTokens, row.completionTokens].map(number)]))];
+  return [tiles, element('h3', { textContent: weekly ? 'By week' : 'By day' }), chart,
+    element('details', {}, element('summary', { textContent: 'Show days as a table' }),
+      table(['Day', 'Answers', 'Tokens read', 'Tokens written'], usage.days.map(day =>
+        [date(day.day, long), ...[day.replies, day.promptTokens, day.completionTokens].map(number)]))),
     ...totals('By agent', usage.agents), ...totals('By person', usage.accounts), ...totals('By model', usage.models),
-    element('h3', { textContent: 'By day' }),
-    table(['Day', 'Tokens'], usage.days.map(({ day, tokens }) => [day, tokens.toLocaleString()])));
+    element('p', { className: 'activity', textContent: 'Tokens include titles and summaries of chats, which do not count as answers.' })];
 }
