@@ -5,3 +5,4 @@ target/
 .env
 backups/
 *.dump
+.alerts.json

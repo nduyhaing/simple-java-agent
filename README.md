@@ -78,6 +78,22 @@ breaks. `docker compose logs backup` shows whether it works.
 if the file is damaged. The app is not available for a moment. On a new computer, put your old `.env` in the folder
 before you restore: without its `APP_SECRET`, API keys and tokens have to be entered again.
 
+### Alerts
+
+```powershell
+.\alerts.ps1 -On
+```
+
+Windows then checks every 5 minutes, and shows a notification when
+
+- the app has not answered for about 5 minutes, also because Docker is not running,
+- the app reports errors, at most once an hour,
+- the daily backup is turned on, but the last one is more than a day old.
+
+It tells again after a day, and when the problem is over. This works while you are signed in to Windows. If you miss a
+notification, open the notification center. `.\alerts.ps1` checks once, and `.\alerts.ps1 -Off` turns the alerts off;
+do that before you stop the app for long or move its folder.
+
 ### Monitoring
 
 Add `COMPOSE_PROFILES=monitoring` to `.env`, run `start.ps1` and open <http://localhost:5093>. Grafana then shows, for
